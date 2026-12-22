@@ -1,0 +1,80 @@
+import fs from 'node:fs';
+import { parseArgs } from 'node:util';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+
+const { values } = parseArgs({
+  options: { dest: { type: 'string' }, root: { type: 'string' }, update: { type: 'boolean' } },
+});
+const source = fileURLToPath(new URL('./.agents/skills/buat-video/', import.meta.url));
+const dest = resolve(
+  values.dest || join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'skills', 'buat-video'),
+);
+const manifest = [
+  'SKILL.md',
+  'agents/openai.yaml',
+  ...['setup', 'ideas', 'memory', 'production'].map((name) => 'references/' + name + '.md'),
+  ...['studio', 'workspace', 'store', 'story', 'runtime', 'production', 'narration', 'elevenlabs'].map(
+    (name) => 'scripts/' + name + '.mjs',
+  ),
+  'scripts/render.py',
+  'scripts/animator.py',
+  'scripts/requirements.txt',
+];
+
+function install() {
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  if (major < 22 || (major === 22 && minor < 13)) throw Error('Gunakan Node.js 22.13+.');
+  if (resolve(source) === dest) throw Error('Skill sudah ada dalam clone ini.');
+  const exists = fs.lstatSync(dest, { throwIfNoEntry: false });
+  if (
+    exists &&
+    (!exists.isDirectory() ||
+      !values.update ||
+      !/^name:\s*buat-video\s*$/m.test(fs.readFileSync(join(dest, 'SKILL.md'), 'utf8')))
+  ) {
+    throw Error('Destinasi sudah wujud. Untuk naik taraf skill buat-video, gunakan --update.');
+  }
+  const id = randomUUID();
+  const temp = dest + '.install-' + id;
+  const backup = join(dirname(dirname(dest)), 'buat-video-backups', id);
+  fs.mkdirSync(temp, { recursive: true });
+  try {
+    for (const rel of manifest) {
+      if (!fs.lstatSync(join(source, rel)).isFile()) throw Error('Semak fail ' + rel);
+      fs.mkdirSync(dirname(join(temp, rel)), { recursive: true });
+      fs.copyFileSync(join(source, rel), join(temp, rel), fs.constants.COPYFILE_EXCL);
+    }
+    if (exists) {
+      fs.mkdirSync(dirname(backup), { recursive: true });
+      fs.renameSync(dest, backup);
+    }
+    try {
+      fs.renameSync(temp, dest);
+    } catch (error) {
+      if (exists) fs.renameSync(backup, dest);
+      throw error;
+    }
+    console.log('Skill dipasang di ' + dest);
+    if (exists) console.log('Salinan versi lama di ' + backup);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+  if (values.root) {
+    execFileSync(
+      process.execPath,
+      [join(dest, 'scripts', 'studio.mjs'), 'setup', '--root', resolve(values.root)],
+      { stdio: 'inherit' },
+    );
+  }
+  console.log('Buka folder studio dalam sesi Codex baharu. Taip $buat-video setup.');
+}
+try {
+  install();
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

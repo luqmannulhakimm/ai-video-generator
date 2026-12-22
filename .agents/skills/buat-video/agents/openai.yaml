@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI Video Generator"
+  short_description: "Buat video hingga MP4, urus suara, watak dan memori"
+  default_prompt: "Buka menu utama AI Video Generator dengan $buat-video."

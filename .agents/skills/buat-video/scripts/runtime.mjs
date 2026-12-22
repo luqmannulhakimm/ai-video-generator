@@ -1,0 +1,49 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { home, check } from './workspace.mjs';
+
+const script = (file) => fileURLToPath(new URL(file, import.meta.url));
+const windows = process.platform === 'win32';
+const pythonPath = (w) => join(w.path(home + '/runtime'), windows ? 'Scripts/python.exe' : 'bin/python');
+
+function execute(program, args, input) {
+  const result = spawnSync(program, args, {
+    input,
+    encoding: 'utf8',
+    windowsHide: true,
+    maxBuffer: 8 * 1024 * 1024,
+    env: { ...process.env, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' },
+  });
+  check(
+    !result.error && result.status === 0,
+    result.error?.message || result.stderr?.trim().slice(-1500) || 'Semak pemasangan Python dan FFmpeg.',
+  );
+  return result.stdout;
+}
+export function installRuntime(w) {
+  const path = pythonPath(w);
+  if (!existsSync(path))
+    execute(windows ? 'py' : 'python3', [
+      ...(windows ? ['-3'] : []),
+      '-m',
+      'venv',
+      w.path(home + '/runtime'),
+    ]);
+  execute(path, ['-m', 'pip', 'install', '--disable-pip-version-check', '-r', script('requirements.txt')]);
+  return probe(w);
+}
+export function render(w, op, params = {}) {
+  const python =
+    process.env.BUAT_VIDEO_PYTHON ||
+    (existsSync(pythonPath(w)) ? pythonPath(w) : windows ? 'python' : 'python3');
+  return JSON.parse(execute(python, [script('render.py')], JSON.stringify({ ...params, op })));
+}
+export function probe(w) {
+  try {
+    return render(w, 'probe');
+  } catch (error) {
+    return { ok: false, reason: error.message, next: 'studio runtime' };
+  }
+}

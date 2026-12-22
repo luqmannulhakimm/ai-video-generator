@@ -1,0 +1,26 @@
+# Only the portable package can be added by default. Keep studio data local.
+/*
+!/.gitignore
+!/README.md
+!/install.mjs
+!/.agents/
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/buat-video/
+/.agents/skills/buat-video/*
+!/.agents/skills/buat-video/SKILL.md
+!/.agents/skills/buat-video/agents/
+!/.agents/skills/buat-video/references/
+!/.agents/skills/buat-video/scripts/
+/.agents/skills/buat-video/agents/*
+!/.agents/skills/buat-video/agents/openai.yaml
+/.agents/skills/buat-video/references/*
+!/.agents/skills/buat-video/references/*.md
+/.agents/skills/buat-video/scripts/*
+!/.agents/skills/buat-video/scripts/*.mjs
+!/.agents/skills/buat-video/scripts/*.py
+!/.agents/skills/buat-video/scripts/requirements.txt
+!/tests/
+/tests/*
+!/tests/*.mjs
