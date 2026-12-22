@@ -16,11 +16,7 @@ const scenes = [
 ];
 const python =
   process.env.BUAT_VIDEO_PYTHON ||
-  path.join(
-    repo,
-    '.buat-video/runtime',
-    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
-  );
+  path.join(repo, '.buat-video/runtime', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const full = process.env.STUDIO_MEDIA_TESTS === '1';
 
 function harness(t) {
@@ -73,7 +69,8 @@ test('fresh install, explicit root, repair, settings and memory across separate 
   const dest = path.join(temp, 'installed', 'buat-video');
   execFileSync(process.execPath, [path.join(repo, 'install.mjs'), '--dest', dest], { cwd: temp });
   const entry = path.join(dest, 'scripts', 'studio.mjs');
-  assert.equal(call('menu', null, false, entry).choices.length, 6);
+  assert.deepEqual(call('menu', null, false, entry).choices, ['Create video', 'Resume project']);
+  assert.ok(fs.existsSync(path.join(dest, 'dashboard/index.html')));
   assert.ok(!fs.existsSync(root));
   assert.notEqual(spawnSync(process.execPath, [entry, 'setup'], { cwd: temp }).status, 0);
   const initial = call('setup', null, false, entry);
@@ -174,32 +171,29 @@ test('persistence decisions are automatic and pending charge is durable', (t) =>
   call('voice-clear ' + slug + ' ' + receipt.id + ' --confirmed');
 });
 
-test(
-  'offline video, scene resume, review, versioning and integrity in both modes',
-  { skip: !full },
-  (t) => {
-    const { call, approve, root, join, write } = harness(t);
-    assert.equal(call('setup', { voice: fixture, width: 320, height: 480, fps: 12 }).render.ok, true);
-    const py = (code, ...args) =>
-      execFileSync(python, ['-B', '-c', code, ...args], { cwd: root, encoding: 'utf8' });
-    py(`import math,struct,wave
+test('offline video, scene resume, review, versioning and integrity in both modes', { skip: !full }, (t) => {
+  const { call, approve, root, join, write } = harness(t);
+  assert.equal(call('setup', { voice: fixture, width: 320, height: 480, fps: 12 }).render.ok, true);
+  const py = (code, ...args) =>
+    execFileSync(python, ['-B', '-c', code, ...args], { cwd: root, encoding: 'utf8' });
+  py(`import math,struct,wave
 with wave.open("sample.wav","wb") as f:
  f.setparams((1,2,16000,0,"NONE",""))
  f.writeframes(b"".join(struct.pack("<h",int(7200*math.sin(i*math.pi*440/8000))) for i in range(32000)))`);
-    for (const mode of ['approval', 'persistence']) {
-      const { slug, folder } = approve(mode, { music: mode === 'persistence' });
-      const media = 'studio/public/videos/' + slug;
-      if (mode === 'persistence') fs.copyFileSync(join('sample.wav'), join(media + '/music.wav'));
-      const state = () => call('status ' + slug);
-      call(
-        'attach ' + slug + ' --file sample.wav',
-        { voice: { name: 'Unexpected', voice_id: 'wrong' }, existing: true },
-        true,
-      );
-      call('attach ' + slug + ' --file sample.wav', { voice: fixture, existing: true });
-      const prep = call('prepare ' + slug);
-      py(
-        `import sys
+  for (const mode of ['approval', 'persistence']) {
+    const { slug, folder } = approve(mode, { music: mode === 'persistence' });
+    const media = 'studio/public/videos/' + slug;
+    if (mode === 'persistence') fs.copyFileSync(join('sample.wav'), join(media + '/music.wav'));
+    const state = () => call('status ' + slug);
+    call(
+      'attach ' + slug + ' --file sample.wav',
+      { voice: { name: 'Unexpected', voice_id: 'wrong' }, existing: true },
+      true,
+    );
+    call('attach ' + slug + ' --file sample.wav', { voice: fixture, existing: true });
+    const prep = call('prepare ' + slug);
+    py(
+      `import sys
 sys.path.insert(0,sys.argv[1])
 from animator import animate
 from PIL import Image, ImageDraw
@@ -211,48 +205,46 @@ def draw(shot,t,u,w,h):
  d.ellipse((x-20,y-20,x+20,y+20),fill="gold")
  return im
 for n in (1,2):animate(sys.argv[2],n,draw)`,
-        path.join(pkg, 'scripts'),
-        prep.plan,
-      );
-      const scene = (n) =>
-        call('scene ' + slug + ' ' + n + ' --file ' + prep.work + '/source-' + n + '.mp4');
-      scene(1);
+      path.join(pkg, 'scripts'),
+      prep.plan,
+    );
+    const scene = (n) => call('scene ' + slug + ' ' + n + ' --file ' + prep.work + '/source-' + n + '.mp4');
+    scene(1);
+    assert.deepEqual(
+      state().todo.map((s) => s.scene),
+      [2],
+    );
+    call('render ' + slug, null, true);
+    scene(2);
+    assert.equal(state().stage, 'ready-to-render');
+    if (mode === 'persistence') {
+      write(folder + '/scenes.json', [scenes[0], { ...scenes[1], camera: 'Dekat' }]);
+      const next = call('board ' + slug);
+      call('auto-board ' + slug + ' ' + next.revision);
+      assert.equal(state().stage, 'prepare-media');
+      assert.equal(call('prepare ' + slug).reused, true);
+      assert.equal(JSON.parse(fs.readFileSync(join(prep.plan), 'utf8')).shots[1].camera, 'Dekat');
       assert.deepEqual(
-        state().todo.map((s) => s.scene),
+        state().todo.map((x) => x.scene),
         [2],
       );
-      call('render ' + slug, null, true);
       scene(2);
-      assert.equal(state().stage, 'ready-to-render');
-      if (mode === 'persistence') {
-        write(folder + '/scenes.json', [scenes[0], { ...scenes[1], camera: 'Dekat' }]);
-        const next = call('board ' + slug);
-        call('auto-board ' + slug + ' ' + next.revision);
-        assert.equal(state().stage, 'prepare-media');
-        assert.equal(call('prepare ' + slug).reused, true);
-        assert.equal(JSON.parse(fs.readFileSync(join(prep.plan), 'utf8')).shots[1].camera, 'Dekat');
-        assert.deepEqual(
-          state().todo.map((x) => x.scene),
-          [2],
-        );
-        scene(2);
-      }
-      write(folder + '/caption.md', 'Kapsyen ujian');
-      const preview = call('render ' + slug);
-      assert.equal(preview.qa.frames, 24);
-      assert.ok(fs.existsSync(preview.qa.review));
-      assert.equal(state().stage, 'inspect');
-      call('publish ' + slug + ' invalid', null, true);
-      const result = call('publish ' + slug + ' ' + preview.reviewId);
-      assert.equal(result.files.length, 5);
-      assert.equal(state().stage, 'exported');
-      assert.equal(call('publish ' + slug + ' ' + preview.reviewId).stage, 'exported');
-      assert.equal(call('verify-output ' + slug).verified, 5);
-      assert.equal(result.folder, 'output/Ujian gerakan' + (mode === 'approval' ? '' : ' (v2)'));
     }
-    assert.deepEqual(fs.readdirSync(join('output')).sort(), ['Ujian gerakan', 'Ujian gerakan (v2)']);
-  },
-);
+    write(folder + '/caption.md', 'Kapsyen ujian');
+    const preview = call('render ' + slug);
+    assert.equal(preview.qa.frames, 24);
+    assert.ok(fs.existsSync(preview.qa.review));
+    assert.equal(state().stage, 'inspect');
+    call('publish ' + slug + ' invalid', null, true);
+    const result = call('publish ' + slug + ' ' + preview.reviewId);
+    assert.equal(result.files.length, 5);
+    assert.equal(state().stage, 'exported');
+    assert.equal(call('publish ' + slug + ' ' + preview.reviewId).stage, 'exported');
+    assert.equal(call('verify-output ' + slug).verified, 5);
+    assert.equal(result.folder, 'output/Ujian gerakan' + (mode === 'approval' ? '' : ' (v2)'));
+  }
+  assert.deepEqual(fs.readdirSync(join('output')).sort(), ['Ujian gerakan', 'Ujian gerakan (v2)']);
+});
 
 test('v1 reindex preserves approved revisions, previous catalog and actual narrator', (t) => {
   const { call, join, write, approve } = harness(t);

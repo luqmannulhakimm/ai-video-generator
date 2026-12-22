@@ -23,7 +23,7 @@ async function withMcp(work) {
   });
   const send = (data) => proc.stdin.write(JSON.stringify(data) + '\n');
   const timer = setTimeout(() => {
-    failure = Error('Masa sambungan MCP tamat.');
+    failure = Error('MCP connection timed out.');
     proc.kill();
   }, 90000);
   async function call(method, params) {
@@ -31,11 +31,11 @@ async function withMcp(work) {
     send({ method, id: expected, params });
     for (;;) {
       const line = await incoming.next();
-      if (line.done) throw failure || Error('Codex MCP tidak dapat dihubungi.');
+      if (line.done) throw failure || Error('Cannot reach Codex MCP.');
       const msg = JSON.parse(line.value);
-      if (msg.method && msg.id != null) throw Error('Lengkapkan permintaan MCP melalui aplikasi Codex.');
+      if (msg.method && msg.id != null) throw Error('Complete the MCP request in Codex.');
       if (msg.id !== expected) continue;
-      check(!msg.error, msg.error?.message || 'Ralat Codex MCP.');
+      check(!msg.error, msg.error?.message || 'Codex MCP error.');
       return msg.result;
     }
   }
@@ -55,9 +55,9 @@ async function withMcp(work) {
     });
     const tools = list.data.find((s) => s.name === server)?.tools ?? {};
     const invoke = async (tool, args) => {
-      check(tools[tool], 'Tiada ' + tool + '. Semak MCP ElevenLabs atau gunakan sambungan aplikasi.');
+      check(tools[tool], 'Missing ' + tool + '. Check the ElevenLabs MCP connection in Codex.');
       const res = await call('mcpServer/tool/call', { threadId, server, tool, arguments: args });
-      check(!res.isError, 'ElevenLabs gagal. Semak akses atau status permintaan.');
+      check(!res.isError, 'ElevenLabs request failed. Check access and request status.');
       if (res.structuredContent) return res.structuredContent;
       const text = res.content?.find((c) => c.type === 'text')?.text;
       try {
@@ -87,7 +87,7 @@ export async function searchVoices(search, selected = null) {
     collect(result);
     if (selected) {
       const existing = voices.get(selected.voice_id);
-      check(existing, 'ID suara tiada dalam hasil ElevenLabs. Semak melalui aplikasi.');
+      check(existing, 'Voice ID missing from ElevenLabs results. Verify access in Codex.');
       return existing;
     }
     return [...voices.values()];
@@ -96,7 +96,7 @@ export async function searchVoices(search, selected = null) {
 
 export async function mcpSpeech(ctx, action, estimate) {
   const { config, mediaDir, w, script, id, store } = ctx;
-  check(!config.voice.voice_id.startsWith('local_'), 'Gunakan attach untuk rakaman tempatan.');
+  check(!config.voice.voice_id.startsWith('local_'), 'Use attach for local recordings.');
   const file = mediaDir + '/flow-' + id + '.json';
   return withMcp(async (invoke, tools) => {
     if (action === 'mcp-status') {
@@ -104,14 +104,14 @@ export async function mcpSpeech(ctx, action, estimate) {
       return invoke('creative_get_flow_run_status', { flow_id, session_ids });
     }
     const tool = 'creative_generate_speech';
-    check(tools[tool]?.inputSchema?.properties?.estimate_only, 'Semak sokongan anggaran dengan aplikasi.');
+    check(tools[tool]?.inputSchema?.properties?.estimate_only, 'Check estimate support in Codex.');
     const args = {
       voice_id: config.voice.voice_id,
       prompt: script,
       ...(config.model ? { model_id: config.model } : {}),
     };
     if (action === 'mcp-estimate') return invoke(tool, { ...args, estimate_only: true });
-    check(!w.has(file), 'Aliran sudah wujud. Gunakan mcp-status.');
+    check(!w.has(file), 'Flow already exists. Use mcp-status.');
     begin(ctx, estimate);
     const result = await invoke(tool, args);
     if (result.flow_id && Array.isArray(result.session_ids)) {

@@ -18,7 +18,7 @@ function execute(program, args, input) {
   });
   check(
     !result.error && result.status === 0,
-    result.error?.message || result.stderr?.trim().slice(-1500) || 'Semak pemasangan Python dan FFmpeg.',
+    result.error?.message || result.stderr?.trim().slice(-1500) || 'Check Python and FFmpeg installation.',
   );
   return result.stdout;
 }

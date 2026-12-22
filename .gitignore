@@ -24,3 +24,11 @@
 !/tests/
 /tests/*
 !/tests/*.mjs
+!/dashboard.mjs
+!/.agents/skills/buat-video/dashboard/
+/.agents/skills/buat-video/dashboard/*
+!/.agents/skills/buat-video/dashboard/index.html
+!/.agents/skills/buat-video/dashboard/app.js
+!/.agents/skills/buat-video/dashboard/icons.js
+!/.agents/skills/buat-video/dashboard/wave.js
+!/.agents/skills/buat-video/dashboard/style.css

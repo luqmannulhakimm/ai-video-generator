@@ -23,12 +23,12 @@ export const check = (ok, message) => {
 };
 export const isSlug = (key) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(key ?? '');
 export function field(value, key) {
-  check(typeof value === 'string' && value.trim() && !/[\x00-\x1f]/.test(value), 'Semak medan ' + key);
+  check(typeof value === 'string' && value.trim() && !/[\x00-\x1f]/.test(value), 'Check field ' + key);
   return value.trim();
 }
 export function voice(value) {
   const voice_id = field(value?.voice_id, 'voice_id');
-  check(/^[a-zA-Z0-9_-]+$/.test(voice_id), 'ID suara tidak sah.');
+  check(/^[a-zA-Z0-9_-]+$/.test(voice_id), 'Invalid voice ID.');
   return { name: field(value?.name, 'name'), voice_id };
 }
 const reserved = /^(con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i;
@@ -59,7 +59,7 @@ export function checksum(path) {
     buf = Buffer.alloc(1024 * 1024),
     fd = fs.openSync(path, 'r');
   try {
-    for (let n; (n = fs.readSync(fd, buf)) > 0; ) h.update(buf.subarray(0, n));
+    for (let n; (n = fs.readSync(fd, buf)) > 0;) h.update(buf.subarray(0, n));
   } finally {
     fs.closeSync(fd);
   }
@@ -93,10 +93,10 @@ export function resolveRoot(requested) {
 }
 
 export function workspace(root) {
-  check(root !== parse(root).root, 'Pilih folder projek khusus, bukan akar cakera.');
+  check(root !== parse(root).root, 'Choose a studio folder below the drive root.');
   check(
     !fs.lstatSync(root, { throwIfNoEntry: false })?.isSymbolicLink(),
-    'Pilih laluan sebenar folder root.',
+    'Select the actual root directory.',
   );
   function path(rel) {
     let dest = root;
@@ -108,12 +108,12 @@ export function workspace(root) {
           !/[\\:\0]/.test(part) &&
           !reserved.test(part) &&
           !/[. ]$/.test(part),
-        'Laluan tidak sah: ' + rel,
+        'Invalid path: ' + rel,
       );
       dest = join(dest, part);
       check(
         !fs.lstatSync(dest, { throwIfNoEntry: false })?.isSymbolicLink(),
-        'Pautan simbolik dalam projek: ' + rel,
+        'Symbolic link inside project: ' + rel,
       );
     }
     return dest;
@@ -122,11 +122,11 @@ export function workspace(root) {
   const read = (rel) => (has(rel) ? fs.readFileSync(path(rel), 'utf8').replace(/^\uFEFF/, '') : null);
   const json = (rel) => {
     const data = read(rel);
-    check(data, 'Fail diperlukan: ' + rel);
+    check(data, 'Required file: ' + rel);
     try {
       return JSON.parse(data);
     } catch {
-      throw Error('Betulkan JSON dalam ' + rel);
+      throw Error('Correct JSON in ' + rel);
     }
   };
   function write(rel, value) {

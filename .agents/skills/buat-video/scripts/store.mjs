@@ -24,11 +24,11 @@ export const defaults = {
   width: 1080,
   height: 1920,
   fps: 30,
-  style: 'Animasi penerangan',
+  style: 'Explainer animation',
   renderer: 'auto',
   voice: null,
   model: null,
-  tone: 'Santai',
+  tone: 'Casual',
   creditLimit: null,
   subtitle: 'burn',
   music: false,
@@ -46,41 +46,44 @@ export const defaults = {
 };
 
 export function validate(config, w, requireAssets = true) {
-  for (const key of Object.keys(config))
-    check(Object.hasOwn(defaults, key), 'Tetapan tidak dikenali: ' + key);
+  for (const key of Object.keys(config)) check(Object.hasOwn(defaults, key), 'Unknown setting: ' + key);
   for (const key of ['width', 'height'])
     check(
       Number.isSafeInteger(config[key]) && config[key] >= 64 && config[key] % 2 === 0,
-      'Resolusi perlu nombor genap >=64.',
+      'Dimensions must be even numbers of at least 64 pixels.',
     );
-  check(Number.isInteger(config.fps) && config.fps > 0 && config.fps <= 120, 'Semak fps.');
-  check(['ask', 'approval', 'persistence'].includes(config.mode), 'Pilih ask, approval atau persistence.');
-  check(['burn', 'sidecar', 'off'].includes(config.subtitle), 'Pilih burn, sidecar atau off.');
+  check(
+    Number.isInteger(config.fps) && config.fps > 0 && config.fps <= 120,
+    'Frame rate must be between 1 and 120.',
+  );
+  check(['ask', 'approval', 'persistence'].includes(config.mode), 'Choose ask, approval or persistence.');
+  check(['burn', 'sidecar', 'off'].includes(config.subtitle), 'Choose burn, sidecar or off.');
   check(
     config.duration === 'best' || (Number.isSafeInteger(config.duration) && config.duration > 0),
-    'Gunakan best atau bilangan saat.',
+    'Use best or a positive number of seconds.',
   );
   check(
     config.creditLimit === null || (Number.isSafeInteger(config.creditLimit) && config.creditLimit >= 0),
-    'Semak had kredit.',
+    'Check credit limit.',
   );
   for (const [key, value] of Object.entries(defaults)) {
-    if (typeof value === 'boolean') check(typeof config[key] === 'boolean', 'Semak ' + key);
-    if (typeof value === 'string' && (value || config[key] !== '')) field(config[key], key);
+    if (typeof value === 'boolean') check(typeof config[key] === 'boolean', 'Check ' + key);
+    if (key !== 'duration' && typeof value === 'string' && (value || config[key] !== ''))
+      field(config[key], key);
   }
   if (config.voice !== null) config.voice = voice(config.voice);
   if (config.model !== null) field(config.model, 'model');
-  if (config.character !== null) check(isSlug(config.character), 'Gunakan ID watak.');
+  if (config.character !== null) check(isSlug(config.character), 'Use a character ID.');
   check(
     !/^(?:studio|\.|tests|node_modules)(?:$|\/)|^\./i.test(config.output),
-    'Pilih folder hasil tersendiri.',
+    'Choose a separate output folder.',
   );
   w.path(config.output);
   for (const k of ['watermark', 'font'])
     if (config[k]) {
       check(
         config[k].startsWith(home + '/brand/') && (!requireAssets || w.has(config[k])),
-        'Letak aset ' + k + ' di .buat-video/brand dahulu.',
+        'Place asset ' + k + ' in .buat-video/brand first.',
       );
     }
   return config;
@@ -91,7 +94,7 @@ export async function openStore(w) {
   try {
     sqlite = await import('node:sqlite');
   } catch {
-    throw Error('SQLite tiada. Gunakan Node.js LTS 22.13+ dengan node:sqlite.');
+    throw Error('SQLite missing. Use Node.js 22.13+ with node:sqlite.');
   }
   for (const suffix of ['-wal', '-shm', '-journal']) w.path(dbFile + suffix);
   const db = new sqlite.DatabaseSync(w.path(dbFile));
@@ -111,10 +114,7 @@ export async function openStore(w) {
   };
   db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF');
   const version = get('PRAGMA user_version').user_version;
-  check(
-    version === 0 || version === 2,
-    'Versi SQLite studio tidak dikenali. Simpan sandaran sebelum naik taraf.',
-  );
+  check(version === 0 || version === 2, 'Unknown studio schema. Back up before upgrading.');
   if (!version)
     transaction(() =>
       db.exec(`
@@ -153,13 +153,13 @@ export async function openStore(w) {
   function character(id, version) {
     if (!id) return null;
     const row = get('SELECT * FROM characters WHERE id=?', id);
-    check(row, 'Watak tidak wujud: ' + id);
+    check(row, 'Unknown character: ' + id);
     const data = get(
       'SELECT value FROM character_versions WHERE id=? AND version=?',
       id,
       version ?? row.current,
     );
-    check(data, 'Versi watak tidak wujud.');
+    check(data, 'Character version missing.');
     return JSON.parse(data.value);
   }
   function snapshot(config) {
@@ -176,33 +176,33 @@ export async function openStore(w) {
   function saveActor(input) {
     const name = field(input.name, 'name'),
       id = input.id ?? slugify(name);
-    check(isSlug(id), 'ID watak tidak sah.');
+    check(isSlug(id), 'Invalid character ID.');
     const old = get('SELECT * FROM characters WHERE id=?', id);
-    check(!old || input.id, 'Watak sudah ada. Nyatakan id untuk versi baharu.');
+    check(!old || input.id, 'Character already exists. Edit the existing profile to add a version.');
     const next = (old?.current ?? 0) + 1,
       dir = home + '/characters/' + id + '/v' + next;
     const before = old ? character(id) : {};
     const item = { ...before, id, name, version: next, dir };
     for (const k of ['appearance', 'outfit', 'personality', 'movement', 'palette', 'notes']) {
-      if (input[k]) item[k] = field(input[k], k);
+      if (input[k] === '') delete item[k];
+      else if (input[k]) item[k] = field(input[k], k);
     }
     if (Object.hasOwn(input, 'dialogueVoice'))
       item.dialogueVoice = input.dialogueVoice ? voice(input.dialogueVoice) : null;
-    check(item.appearance || input.references?.length, 'Nyatakan rupa atau rujukan watak.');
+    check(item.appearance || input.references?.length, 'Describe the appearance or supply an image.');
     const refs = input.references ?? before.references ?? [];
-    check(Array.isArray(refs), 'references perlu senarai laluan relatif.');
+    check(Array.isArray(refs), 'References must be relative paths.');
     const files = refs.map((f) => {
       check(
         /\.(jpe?g|png|webp|blend|glb|gltf|svg|py|obj)$/i.test(f) && fs.statSync(w.path(f)).isFile(),
-        'Semak aset watak.',
+        'Check the character asset.',
       );
       return f;
     });
     w.mkdir(dir);
     item.references = files.map((f, i) => {
       const target = dir + '/ref-' + (i + 1) + extname(f);
-      if (w.has(target))
-        check(checksum(w.path(target)) === checksum(w.path(f)), 'Aset sedia ada berlainan.');
+      if (w.has(target)) check(checksum(w.path(target)) === checksum(w.path(f)), 'Existing asset differs.');
       else fs.copyFileSync(w.path(f), w.path(target), fs.constants.COPYFILE_EXCL);
       return target;
     });
@@ -213,7 +213,7 @@ export async function openStore(w) {
     return item;
   }
   function list(table) {
-    check(['ideas', 'preferences'].includes(table), 'Kategori memori tidak sah.');
+    check(['ideas', 'preferences'].includes(table), 'Invalid memory category.');
     return all('SELECT * FROM ' + table + ' ORDER BY updated DESC').map((r) => ({
       id: r.id,
       updated: r.updated,
@@ -230,13 +230,13 @@ export async function openStore(w) {
     if (id)
       check(
         rows.some((r) => r.id === id),
-        'ID memori tiada.',
+        'Memory record missing.',
       );
     if (action === 'forget' && id) {
       run('DELETE FROM ' + table + ' WHERE id=?', id);
       return { removed: id };
     }
-    check(action === 'save', 'Gunakan list, save, forget ID atau reset.');
+    check(action === 'save', 'Use list, save, forget ID or reset.');
     const row = {};
     const required = table === 'ideas' ? 'topic' : 'text';
     row[required] = field(input[required], required);
@@ -249,7 +249,7 @@ export async function openStore(w) {
     return { id: key, ...row };
   }
   function register(slug, brief, config) {
-    check(isSlug(slug), 'Slug tidak sah.');
+    check(isSlug(slug), 'Invalid project slug.');
     run(
       'INSERT INTO projects VALUES(?,?,?,?)',
       slug,
@@ -259,9 +259,9 @@ export async function openStore(w) {
     );
   }
   function project(slug) {
-    check(isSlug(slug), 'Gunakan slug daripada start.');
+    check(isSlug(slug), 'Use the slug from start.');
     const p = get('SELECT * FROM projects WHERE slug=?', slug);
-    check(p, 'Projek tidak ditemui. Jalankan setup untuk import projek lama.');
+    check(p, 'Project missing. Run setup to import legacy projects.');
     return JSON.parse(p.config);
   }
   function review(slug, kind, revision, decision) {
@@ -278,7 +278,7 @@ export async function openStore(w) {
     }
     check(
       allFiles.some(([name, , size]) => name.endsWith('.mp4') && size > 0),
-      'MP4 tiada.',
+      'Missing MP4.',
     );
     run(
       'INSERT OR REPLACE INTO runs VALUES(?,?,?,?,?,?)',
@@ -302,7 +302,7 @@ export async function openStore(w) {
         const data = w.json(file);
         check(
           data.format === 'buat-video/v1' && Array.isArray(data.voices),
-          'Semak format katalog suara lama.',
+          'Check the legacy voice catalog.',
         );
         data.voices.forEach((v) => recordVoice(v));
         selected = voice(data.voices.find((v) => v.voice_id === data.defaultVoiceId));

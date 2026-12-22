@@ -1,35 +1,33 @@
-# Setup studio
+# Local studio
 
-## Root dan pemasangan
+## Launch
 
-1. Panggil `studio check` dari folder pengguna. Jika Node tiada, bantu pasang [Node.js LTS](https://nodejs.org/en/download) dengan `node:sqlite` (22.13+). Git memudahkan clone dan kemas kini. Tiada keperluan GitHub untuk menggunakan skill yang telah dipasang.
-2. Jika belum ada studio dan pengguna belum menyatakan lokasi, tanya **“Folder mana nak dijadikan root studio?”** dengan **Guna folder yang dibuka** (paparkan laluan penuh) atau **Pilih folder lain**. Terima laluan mutlak Windows, macOS atau Linux. Simpan topik sementara. Jangan pilih folder pemasangan skill, akar cakera atau direktori akaun sebagai lalai. Jangan gabungkan studio berlainan.
-3. Selepas pilihan jelas, panggil `studio setup --root "<root>"`. Jika menggunakan root lain, kekalkan argumen itu untuk semua perintah dan buka sesi seterusnya dalam root ini. `setup` mencipta root, folder hilang, SQLite dan mengimport profil serta semakan lama sekali. Selamat diulang. Untuk studio lama, guna projek dan suara tersimpan. Jangan pindahkan fail rata tanpa permintaan pengguna.
-4. Semak `studio check`. Folder standard ialah `.buat-video/{requests,brand,characters,work,backups}`, `studio/src/videos`, `studio/public/videos` dan `output`. Selain itu ada folder output tersuai jika dipilih. Jika folder hilang ulang `setup --root`. Jika fail menghalang folder atau ada symlink, jangan timpa. Betulkan laluan.
-5. Jika ujian render gagal kerana pakej, jalankan `studio runtime`. Ia bina persekitaran Python sendiri dalam `.buat-video/runtime` dan pasang keperluan daripada skill. Perlu Python 3.9+ dengan venv dan pip, `py -3` di Windows atau `python3` di macOS/Linux. Guna `BUAT_VIDEO_PYTHON` untuk interpreter terurus yang sedia lengkap dan `FFMPEG` untuk binari lain. Semak klip ujian H.264, AAC dan sari kata melalui `check`. Untuk visual khusus uji juga Blender, Skia atau alat yang dipilih. Kemampuan satu renderer tidak menjamin renderer lain.
+Resolve the scripts relative to this skill. Run `studio check` first. For a known studio reuse its root. Otherwise ask **Which folder should hold your studio?** Offer the current directory with its full path or another path. Never select the disk root, home or a shared package folder automatically. A new folder can be created. Use a trusted folder because the chosen runtime, project scripts and local Codex configuration can run code.
 
-Semua `--input FILE` menerima laluan relatif root, UTF-8. Gunakan fail berlainan bagi setiap kerja, misalnya `.buat-video/requests/<uuid>.json`. Jana ID baharu. Gunakan alat sunting fail, elakkan interpolasi teks mentah dalam shell. `--input -` membaca JSON daripada stdin. Panggil melalui argv bagi laluan dan data pengguna. Paparkan keputusan dalam bahasa biasa.
+After the root is chosen, run `studio setup --root "<absolute folder>"` to create missing directories and import legacy metadata. Repeat if folders are missing. Never overwrite conflicts or automatically move older files. For an explicit dashboard-only first run the user can also confirm initialization in the browser. Keep each future Codex session in that studio folder.
 
-## ElevenLabs
+Launch `node "<skill directory>/scripts/dashboard.mjs" --root "<absolute folder>" --background --open --page overview`. Use the exact URL printed by the process. The local HTTP server binds to 127.0.0.1 and reuses the same studio when possible. If there is a port conflict choose another available port with `--port`. Do not open duplicate tabs when the current dashboard is already open. In a headless environment omit --open and provide the URL. No hosting or tunneling is needed.
 
-- Cari sambungan pengguna melalui alat aktif atau alat tertangguh. Uji dengan senarai suara baca sahaja seperti `creative_list_voices` atau `voices_list_mine`. Bandingkan ID, bukan hanya nama. Jika akses terus tak tersedia, cuba `studio mcp-verify` untuk suara lalai atau `studio mcp-verify SLUG` untuk suara projek. Untuk carian gunakan `studio mcp-search --input FILE` dengan `{"search":"nama atau gaya"}`. Jambatan ini menggunakan Codex CLI dan server bernama `elevenlabs`. Ia memerlukan projek yang dipercayai dan sokongan MCP app-server. Gunakan alat hos jika CLI tidak menyokongnya.
-- Jika tiada sambungan, bantu sambung [MCP ElevenLabs](https://elevenlabs.io/docs/eleven-api/resources/mcp-server). Elakkan pendua. Jika pengguna mahu, tambah dengan `codex mcp add elevenlabs --url https://api.elevenlabs.io/v1/mcp` kemudian `codex mcp login elevenlabs`. Kekalkan endpoint serantau yang telah ditetapkan. Biarkan pengguna selesaikan OAuth. Sesi baharu mungkin diperlukan. Semak semula akses. Jangan minta kunci dalam chat.
-- Pilihan lain jika pengguna sudah menyediakan `ELEVENLABS_API_KEY` untuk endpoint API biasa ialah `studio api-verify` atau `studio api-verify SLUG`. Rahsia kekal dalam persekitaran proses. Jangan salin ke studio, SQLite atau repo.
-- Jika ada suara tersimpan dan ID sepadan, gunakan semula. Untuk akaun baharu, cari pilihan BM (`ms`) dan paparkan 2–3 hasil sebenar, gaya dan pratonton tersedia, serta **Cari suara lain**. Bezakan ID jika nama serupa. Jangan andaikan suara tertentu ada pada setiap akaun. Tunggu pilihan. Tiada ujian audio berbayar.
-- Apabila alat hos berjaya mengesahkan, rekod `studio voice-verified --input FILE` dengan objek hasil sebenar yang mengandungi `name` dan `voice_id`. Jangan rekod semakan yang belum berjaya. Untuk default, jalankan `studio settings --input FILE` dengan `{"voice":{"name":"nama sebenar","voice_id":"id_sebenar"}}`. Untuk satu video, masukkan objek itu di `start` sahaja. `studio voices` menyenaraikan sejarah penentusahan. Tarikh terdahulu sahaja bukan bukti akses sesi semasa.
+| Intent | Page |
+| --- | --- |
+| Dashboard | overview |
+| Setup, language, platform, dimensions, workflow, credit limit, output, repair, backups | settings |
+| Visual style, brand, colors, font, watermark, CTA | style |
+| ElevenLabs, narrator, tone, model, music, effects | voice |
+| Cast library and versions | characters |
+| Preferences and ideas | memory |
+| Projects, exports and downloads | history |
 
-## Menu setup
+For setup report missing assets, folders, Node, SQLite, Git, render probe and voice verification as relevant. Distinguish unavailable, unverified and ready. Setup alone never starts a video. Reload `studio check` after a save. For an explicit one-off override use `studio start` options. For explicit persistent changes use `studio settings --input FILE` with only the requested fields. Never replace a whole profile with defaults.
 
-Papar status root, folder yang hilang, SQLite, versi Node, Git, ujian render, akses ElevenLabs berserta tarikh, suara, watak dan profil. Bezakan **Belum diset**, **Belum disahkan**, **Sedia**, **Perlu tindakan**. Akses senarai suara belum menguji penjanaan berbayar. Jangan kata semua siap jika ada halangan.
+## Runtime
 
-Gunakan `studio menu setup`. Tawarkan **Guna cadangan** atau ubah kategori. `studio settings` memaparkan nilai sebenar. `studio settings --input FILE` menerima medan yang berubah sahaja. Contoh tetapan yang boleh diterima sekali gus
+Use Node.js 22.13+ with node:sqlite, Python 3.9+ with venv and pip, and Git for updates. If the local render probe fails, use **Settings → Install runtime** or `studio runtime` to create .buat-video/runtime with Pillow and imageio-ffmpeg. Use python3 on macOS/Linux or py -3 on Windows. BUAT_VIDEO_PYTHON and FFMPEG override the interpreter and binary. Check any additional renderer separately.
 
-```json
-{"platform":"TikTok 9:16","language":"BM Malaysia","duration":"best","mode":"ask","width":1080,"height":1920,"fps":30,"style":"Animasi penerangan","renderer":"auto","character":null,"subtitle":"burn","music":false,"sfx":false,"output":"output"}
-```
+JSON inputs use UTF-8 relative to the root, slash separators and unique names such as `.buat-video/requests/<uuid>.json`. Use file tools or `--input -` on stdin with argument arrays. Never interpolate user content into shell commands.
 
-- Durasi `best` atau bilangan saat. Mod `ask`, `approval` atau `persistence`. Untuk format mendatar atau segi empat, tetapkan juga lebar dan tinggi yang sesuai. Sokong Reels, Shorts dan platform pilihan.
-- `model` ialah ID model yang disokong atau null. `tone`, `style`, `renderer`, `brand`, `palette` dan `cta` membimbing penulisan dan pembinaan visual. `character` menggunakan ID watak, null untuk tiada watak. Letak fail `font` dan `watermark` dalam `.buat-video/brand/` dan simpan laluan relatif. Semak hak penggunaan bahan.
-- `creditLimit` ialah had anggaran kredit per projek atau null jika tiada had ditetapkan. Semak anggaran, baki jika tersedia dan izin sebenar sebelum menjana. Jangan menambah kredit atau menukar suara secara senyap. `subtitle` menerima `burn`, `sidecar` atau `off`. Pilih `saveSrt`, `saveWav`, `saveCover` dan `saveCaption`. Jika hanya mahu fail SRT, gunakan `sidecar` dan `saveSrt:true`. `output` mesti folder khas di dalam root. Tiada nama fail bertaburan di akar output.
+## Voice access
 
-Bezakan **Guna kali ini** dan **Jadikan default**. Laporkan keputusan dan satu contoh arahan `$buat-video`. Jika pengguna telah memberikan topik, teruskan tanpa meminta topik semula.
+Use a read-only voice listing through the connected ElevenLabs tools such as creative_list_voices. Match the voice ID. If the host lacks these tools, try `studio mcp-verify` for the default or `studio mcp-verify SLUG` for a project. The dashboard's voice search and verification use the Codex CLI, a trusted workspace and an MCP server named elevenlabs. The optional command `studio mcp-search --input FILE` accepts {"search":"name or style"}. For a successful host check, record the actual result via `studio voice-verified --input FILE` with name and voice_id. A historic timestamp alone is not proof of current access.
+
+For new users let them choose an available voice in Voice & audio. If disconnected, help connect [ElevenLabs MCP](https://elevenlabs.io/docs/eleven-api/resources/mcp-server) on request. Preserve regional endpoints. For the standard server use `codex mcp add elevenlabs --url https://api.elevenlabs.io/v1/mcp` then `codex mcp login elevenlabs` and let the user complete OAuth. Avoid duplicate entries. Alternatively use `studio api-verify [SLUG]` if ELEVENLABS_API_KEY is already set in the environment. Do not store API keys in forms, chat, files, SQLite or source control. A successful listing does not test billable speech generation.

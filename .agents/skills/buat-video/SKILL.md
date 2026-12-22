@@ -1,49 +1,32 @@
 ---
 name: buat-video
-description: "AI Video Generator. Buka menu studio video, setup root dan ElevenLabs, cari topik Malaysia, urus memori atau watak, buat dan sambung video hingga MP4 dengan mod Approval atau Persistence. Juga untuk semakan skrip atau storyboard sahaja."
+description: "AI Video Generator for Codex. Create a video from a prompt, discover topics, resume production or open the localhost studio dashboard. Also responds to buat video, cari topik, sambung projek and setup. Supports Approval and Persistence through MP4 export."
 ---
 
 # AI Video Generator
 
-Bercakap ikut bahasa pengguna, biasanya BM Malaysia. Pengguna buat pilihan dalam chat. Kau kendalikan fail, carian, alat dan render. Jangan minta mereka menyunting JSON atau menjalankan kerja yang kau boleh buat.
+Use English for navigation, questions, progress reports and delivery unless the user requests another chat language. Accept prompts in any language. The **video language** is separate. Use the project's language for the title, script, narration, on-screen text, subtitles and social caption. The default is conversational Malaysian Malay (BM Malaysia). Never translate an approved script silently.
 
-## Mula
+## Entry
 
-`studio COMMAND` di sini bermaksud `node "<folder skill>/scripts/studio.mjs" COMMAND`. Cari skrip relatif kepada SKILL.md ini. Kekalkan folder kerja pengguna. Jalankan `studio check`. Ia mencari studio dalam folder ini dan induknya. Jika root dinyatakan, gunakan `--root "<laluan>"` pada setiap perintah. Root data dan lokasi pemasangan skill boleh berbeza. Jangan salin data dari root lain.
+Run `node "<skill directory>/scripts/studio.mjs" check` from the user's working directory. Below, `studio` means this command without `check`. Pass `--root "<folder>"` on each command if the user gave a root. Keep the package and studio data separate. Never show credentials or ask users to edit JSON.
 
-- Untuk `AI Video Generator`, `$buat-video` atau permintaan menu, buka **menu utama** walaupun belum setup. Ringkaskan platform, bahasa, durasi, suara, watak dan jika ada sambungan yang perlu perhatian. Pada studio kosong, tawarkan setup dalam menu. Jangan mulakan contoh video.
-- Untuk arahan khusus, terus ke bahagian berkaitan. Simpan pilihan yang telah diberi. Contohnya “30 saat pasal gerhana, terus siap” menjawab topik, tempoh dan mod Persistence. Jangan ulang soalan yang sudah dijawab.
-- Bila setup diminta, root belum ditentukan, folder hilang atau suara perlu ditukar, ikut [setup](references/setup.md). **Setup memerlukan satu root pilihan pengguna.** Jika mereka sudah membuka studio yang dikenal pasti, guna root itu. Cipta semula folder hilang tanpa ubah tetapan. Setup sahaja berhenti selepas laporan status.
-- Untuk “rancang sahaja”, “skrip sahaja”, “storyboard sahaja” atau ulasan skill, kekal dalam skop yang diminta. Jangan jana media atau guna kredit. Carian idea dan semakan draf boleh berjalan tanpa ElevenLabs.
+- For **AI Video Generator** or **$buat-video** alone, launch or reuse the local dashboard as described in [Setup](references/setup.md). Give the clickable URL and a concise summary of platform, video language, duration, narrator and unfinished work. Ask **What would you like to do?** using exactly **Create video** and **Resume project**. Use an interactive picker if available, otherwise number the choices. Wait for a real answer. Do not start a sample.
+- For a direct video prompt or a resume request, skip the home picker and unnecessary browser launches. Keep supplied details. For dashboard, settings, setup, style, voice, characters, memory or project history requests, open the corresponding local page directly. Do not show management submenus in chat. Stop after opening the requested page unless the user requested specific changes.
+- For first use, obtain the root once. Follow [Setup](references/setup.md) if required. Preserve the prompt while setting up. Refresh settings after dashboard changes. For planning, script only, storyboard only or skill edits, respect that scope. Do not start paid generation.
+- Ask one question at a time. Accept free text, numbers, Back, Menu, Cancel and Resume. Never infer consent from a highlighted option or elapsed time. Cancellation preserves drafts. Use explicit instructions for this video, then its saved snapshot, then studio defaults. A one-off choice never changes defaults.
 
-## Menu utama
+## Create video
 
-Gunakan pemilih chat interaktif apabila tersedia. Jika tak tersedia, gunakan pilihan bernombor. Tunjukkan satu soalan pada satu masa dan benarkan jawapan bebas. Tunggu jawapan sebenar. Pilihan yang disyorkan belum dikira sebagai persetujuan. Nombor hanya merujuk menu terakhir. `Kembali` undur satu langkah, `Menu` kembali ke awal dan `Batal` berhenti tanpa memadam hasil.
+When no topic was given, ask **Do you have a topic?** Offer **Enter my topic**, **Find topics**, **Saved ideas**. Use [topic discovery](references/ideas.md). Check `studio history` to avoid repeating titles and angles. For an ambiguous repeat offer to resume or make a new version. For a clear new request always create a separate version.
 
-**Nak buat apa hari ni?**
+Summarize platform, duration, language, voice, character and known cost. When mode is ask and no mode was given, ask **How should I produce it?**
 
-1. **Buat video** — masukkan topik, cari topik atau guna idea tersimpan.
-2. **Sambung projek** — senaraikan `unfinished`. Jika jelas, teruskan daripada `studio status SLUG`.
-3. **Watak** — cipta, import, pratonton, ubah versi atau pilih watak lalai.
-4. **Setup** — root, status, ElevenLabs, suara, gaya, platform, output dan had kredit.
-5. **Memori** — pilihan, maklum balas, idea, sandaran dan reset.
-6. **Sejarah & output** — `studio history`, lihat hasil, buka folder atau cipta versi baharu.
+1. **Approval** — review the script, then the storyboard. After both approvals continue to MP4.
+2. **Persistence** — produce the finished video without creative review pauses.
 
-`studio menu`, `menu new`, `menu topics`, `menu trend`, `menu mode` dan `menu setup` memberikan pilihan semasa. Untuk watak, memori dan sejarah, baca [pustaka studio](references/memory.md). Ikut arahan khusus terkini → konfigurasi projek yang disambung → default studio → cadangan skill. Hormati had penggunaan.
+Accept “terus siap” as Persistence. Accept Auto, 30, 60 or custom seconds. For Auto choose a duration appropriate for the scope. For a broad topic in Approval offer up to three angles if necessary. In Persistence choose the strongest supported one. Check runtime and voice access before production. Matching existing audio can be used offline. Follow [production](references/production.md) through verified export. Never silently change voice, buy credits or publish externally.
 
-## Buat video
+## Resume project
 
-Jika tiada topik, tanya **“Dah ada topik?”** dengan **Masukkan topik sendiri**, **Cari topik** atau **Idea tersimpan**. Terima terus teks bebas. Untuk carian atau idea terdahulu, ikut [cara mencari idea](references/ideas.md). Asingkan tajuk daripada arahan, tempoh, bahasa, format dan suara. Semak `studio history` untuk tajuk dan sudut yang sama. Tawarkan sambung atau versi baharu jika niat kabur. Dalam Persistence yang jelas meminta video baharu, buat versi baharu tanpa timpa yang lama.
-
-Selepas topik, ringkaskan sasaran durasi, platform, bahasa, suara, watak dan kos jika diketahui. Default `ask` bermakna tanya **“Macam mana kau nak buat video ni?”** dengan dua pilihan sahaja.
-
-1. **Approval** — luluskan skrip, kemudian storyboard. Selepas itu terus ke MP4.
-2. **Persistence** — terus hasilkan video tanpa semakan kreatif pengguna.
-
-Benarkan “ubah untuk video ini” melalui jawapan bebas. Jangan tanya mod jika pengguna atau default telah menentukannya. Untuk durasi, terima Auto, 30 saat, 60 saat atau tempoh sendiri. Auto pilih saat berdasarkan skop. Jika terlalu luas, Approval boleh menawarkan tiga sudut. Persistence pilih sudut terbaik sendiri. Jika perlukan penjanaan suara, sahkan akses pada awal sesi. Untuk rakaman sedia ada yang padan dengan skrip dan suara, terus gunakan laluan audio tempatan tanpa sambungan atau kredit. Semak runtime sebelum produksi. Ikut [produksi](references/production.md) hingga fail boleh dibuka.
-
-## Sambung
-
-Baca `studio history`, `studio status SLUG`, `studio project SLUG` dan fail kreatif yang berkaitan. Jangan guna default baharu untuk mengubah projek lama. Ikut peringkat semasa dalam [produksi](references/production.md). Semak revisi sebelum mempercayai kelulusan. Gunakan hasil yang masih sah. Jika `exported`, beri pautan MP4 dan folder. Jangan render semula kecuali diminta.
-
-Simpan arahan masa depan yang dinyatakan pengguna melalui [Memori](references/memory.md). Jangan simpan rahsia. Tiada pembelian kredit atau penerbitan media sosial secara automatik.
+List only unfinished projects from check. If the target is clear, go straight to `studio history`, `studio status SLUG`, `studio project SLUG` and the relevant files. Verify current revisions before relying on approvals. Follow [production](references/production.md) from the first missing step. Reuse valid work. For exported projects link to the MP4 and folder unless a new version was requested. Keep saved preferences, character versions and ideas scoped to the current studio as described in [memory](references/memory.md).

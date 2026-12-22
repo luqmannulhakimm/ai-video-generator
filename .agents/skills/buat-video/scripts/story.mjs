@@ -6,17 +6,17 @@ export function start(w, store, input) {
   const { topic, angle, seconds, duration, ...overrides } = input;
   const title = field(topic, 'topic');
   const config = validate({ ...store.settings(), ...overrides }, w);
-  check(config.mode !== 'ask', 'Pilih approval atau persistence.');
-  check(config.voice, 'Pilih suara dahulu.');
+  check(config.mode !== 'ask', 'Choose approval or persistence.');
+  check(config.voice, 'Select a voice first.');
   const choice = duration ?? config.duration;
   const length = seconds ?? (typeof choice === 'number' ? choice : null);
   check(
     choice === 'best' || choice === 'custom' || (Number.isSafeInteger(choice) && choice === length),
-    'Semak durasi.',
+    'Check duration.',
   );
   check(
     Number.isSafeInteger(length) && length > 0 && Number.isSafeInteger(length * 1000),
-    'Masukkan sasaran dalam saat bulat positif.',
+    'Provide a positive integer duration in seconds.',
   );
   const brief = {
     topic: title,
@@ -48,15 +48,15 @@ export function start(w, store, input) {
 }
 
 function renderBoard(brief, script, scenes) {
-  check(Array.isArray(scenes) && scenes.length, 'Masukkan sekurang-kurangnya satu babak.');
+  check(Array.isArray(scenes) && scenes.length, 'Provide at least one scene.');
   const clean = (text) => text.replace(/\s+/gu, ' ').trim();
   const cell = (text) => text.replaceAll('|', '\\|');
   const words = [];
   const rows = [];
   let elapsed = 0;
   for (const [index, scene] of scenes.entries()) {
-    const label = `Babak ${index + 1}`;
-    check(Number.isSafeInteger(scene?.ms) && scene.ms > 0, `${label} perlukan ms positif.`);
+    const label = `Scene ${index + 1}`;
+    check(Number.isSafeInteger(scene?.ms) && scene.ms > 0, `${label} requires positive ms.`);
     const vo = scene.vo === '' ? '' : field(scene.vo, `${label} VO`);
     const visual = field(scene.visual, `${label} visual`);
     const camera = field(scene.camera, `${label} kamera`);
@@ -67,17 +67,20 @@ function renderBoard(brief, script, scenes) {
       `| ${index + 1} | ${from / 1000}–${elapsed / 1000} | ${cell(vo) || '—'} | ${cell(visual)} | ${cell(camera)} |`,
     );
   }
-  check(elapsed === brief.seconds * 1000, `Jumlah babak ${elapsed / 1000}s. Sasaran ${brief.seconds}s.`);
   check(
-    clean(words.join(' ')) === clean(script),
-    'VO mesti sama dengan skrip yang diluluskan, ikut urutan.',
+    elapsed === brief.seconds * 1000,
+    `Total scene duration ${elapsed / 1000}s. Target ${brief.seconds}s.`,
   );
+  check(clean(words.join(' ')) === clean(script), 'Narration must match the approved script in order.');
+  const malay = /^(bm|ms|malay|bahasa melayu)/i.test(brief.language);
   return [
     `# ${brief.topic}`,
     '',
-    `${brief.seconds} saat · ${brief.platform} · ${brief.language} · ${brief.voice.name}`,
+    `${brief.seconds} ${malay ? 'saat' : 'seconds'} · ${brief.platform} · ${brief.language} · ${brief.voice.name}`,
     '',
-    '| Babak | Saat | Suara latar | Visual dan aksi | Kamera |',
+    malay
+      ? '| Babak | Saat | Suara latar | Visual dan aksi | Kamera |'
+      : '| Scene | Seconds | Narration | Visuals and action | Camera |',
     '| --- | --- | --- | --- | --- |',
     ...rows,
     '',
@@ -105,14 +108,14 @@ export function story(w, store, slug, action = 'status', revision) {
       ?.decision;
   function decide(kind, id) {
     const decision = auto ? 'automatic' : 'human';
-    check(action === (auto ? 'auto-' : 'approve-') + kind, 'Mod semakan tidak sepadan dengan projek.');
-    check(id === revision, 'Revisi berubah. Semak versi terkini dahulu.');
+    check(action === (auto ? 'auto-' : 'approve-') + kind, 'Review mode differs from project mode.');
+    check(id === revision, 'Revision changed. Review the current version first.');
     store.review(slug, kind, id, decision);
     state[kind] = id;
     state[kind + 'By'] = decision;
     w.write(file, state);
   }
-  if (!facts || !script) return stop('draft-script', 'Lengkapkan brief dan skrip dahulu.');
+  if (!facts || !script) return stop('draft-script', 'Complete the brief and script first.');
   const scriptId = hash(brief, facts, script);
   if (['approve-script', 'auto-script'].includes(action)) {
     if (state.script !== scriptId) {
@@ -124,14 +127,14 @@ export function story(w, store, slug, action = 'status', revision) {
     return { ...result, stage: 'build-board', scriptId };
   }
   if (state.script !== scriptId || !allowed('script', scriptId))
-    return stop('review-script', 'Semak skrip terkini dahulu.', scriptId);
+    return stop('review-script', 'Review the current script first.', scriptId);
   result.scriptId = scriptId;
   if (action === 'board') {
     const content = renderBoard(brief, script, w.json(scenes)),
       previous = w.read(board);
     check(
       previous === null || previous === content || hash(previous) === state.generated,
-      'Storyboard diubah. Arkib dan selaraskan suntingan dalam scenes.json dahulu.',
+      'Storyboard changed. Archive and reconcile edits in scenes.json first.',
     );
     if (state.generated !== hash(content)) {
       delete state.board;
@@ -150,11 +153,11 @@ export function story(w, store, slug, action = 'status', revision) {
     state.generated !== hash(content) ||
     content !== renderBoard(brief, script, w.json(scenes))
   )
-    return stop('build-board', 'Bina dan semak storyboard terkini dahulu.');
+    return stop('build-board', 'Build and review the current storyboard first.');
   const boardId = hash(scriptId, content);
   if (['approve-board', 'auto-board'].includes(action)) decide('board', boardId);
   if (state.board !== boardId || !allowed('board', boardId))
-    return stop('review-board', 'Semak storyboard dahulu.', boardId);
+    return stop('review-board', 'Review the storyboard first.', boardId);
   return {
     ...result,
     revision: boardId,

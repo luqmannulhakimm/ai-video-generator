@@ -25,20 +25,12 @@ const options = Object.fromEntries(
 );
 options.confirmed = { type: 'boolean' };
 const menus = {
-  home: ['Buat video', 'Sambung projek', 'Watak', 'Setup', 'Memori', 'Sejarah & output'],
-  new: ['Masukkan topik sendiri', 'Cari topik', 'Idea tersimpan'],
-  topics: ['Hangat di Malaysia', 'Ikut kategori', 'Soalan evergreen', 'Sambungan video lama'],
-  trend: ['Hari ini', '7 hari', '30 hari'],
+  home: ['Create video', 'Resume project'],
+  new: ['Enter my topic', 'Find topics', 'Saved ideas'],
+  topics: ['Trending in Malaysia', 'By category', 'Evergreen questions', 'Follow-ups to past videos'],
+  trend: ['Today', '7 days', '30 days'],
   mode: ['Approval', 'Persistence'],
-  setup: [
-    'Status dan folder root',
-    'ElevenLabs dan suara',
-    'Watak default',
-    'Platform, bahasa dan durasi',
-    'Gaya, jenama dan audio',
-    'Mod, kredit dan eksport',
-    'Sandaran dan pemulihan',
-  ],
+  setup: ['Settings', 'Visual style', 'Voice & audio', 'Characters', 'Memory', 'Project history'],
 };
 function history(w, store) {
   return store.all('SELECT slug,topic,created FROM projects ORDER BY created DESC').map((p) => {
@@ -66,18 +58,18 @@ async function main() {
   const root = resolveRoot(flags.root),
     w = workspace(root),
     info = preflight();
-  check(info.nodeOK, 'Pasang Node.js 22.13+ dengan node:sqlite.');
+  check(info.nodeOK, 'Install Node.js 22.13+ with node:sqlite.');
   const mode = action === 'menu' ? (key ?? 'home') : null;
-  if (mode) check(Object.hasOwn(menus, mode), 'Menu tidak dikenali.');
+  if (mode) check(Object.hasOwn(menus, mode), 'Unknown menu.');
   const readInput = () => {
-    check(flags.input, 'Berikan --input .buat-video/requests/<id>.json');
+    check(flags.input, 'Provide --input .buat-video/requests/<id>.json');
     return flags.input === '-' ? JSON.parse(fs.readFileSync(0, 'utf8')) : w.json(flags.input);
   };
   if (action === 'setup') {
-    check(flags.root?.trim(), 'Setup memerlukan --root <folder projek>.');
+    check(flags.root?.trim(), 'Setup requires --root <project folder>.');
     w.ensure();
   } else if (!w.has(dbFile)) {
-    check(['check', 'menu'].includes(action), 'Setup dahulu dengan --root <folder projek>.');
+    check(['check', 'menu'].includes(action), 'Run setup with --root <project folder> first.');
     return {
       ...info,
       root,
@@ -138,21 +130,20 @@ async function main() {
     if (action === 'runtime') return installRuntime(w);
     if (action === 'history') return history(w, store);
     if (action === 'project') return store.project(key);
-    if (action === 'settings')
-      return flags.input ? tx(() => store.configure(readInput())) : store.settings();
+    if (action === 'settings') return flags.input ? tx(() => store.configure(readInput())) : store.settings();
     if (action === 'backup') return { backup: store.backup() };
     if (action === 'reset-settings') {
-      check(flags.confirmed, 'Sahkan kategori tetapan sebelum reset.');
+      check(flags.confirmed, 'Confirm settings before resetting.');
       const patch = {};
       for (const field of readInput().fields) {
-        check(Object.hasOwn(defaults, field), 'Medan tidak sah.');
+        check(Object.hasOwn(defaults, field), 'Invalid field.');
         patch[field] = defaults[field];
       }
       const backup = store.backup();
       return { backup, settings: tx(() => store.configure(patch)) };
     }
     if (action === 'restore-settings') {
-      check(flags.confirmed, 'Sahkan sebelum memulihkan tetapan.');
+      check(flags.confirmed, 'Confirm before restoring settings.');
       const input = readInput();
       const backup = store.backup();
       return { backup, settings: tx(() => store.configure(input.settings)) };
@@ -170,7 +161,7 @@ async function main() {
     if (action === 'ideas' || action === 'preferences') {
       let backup;
       if (key === 'reset') {
-        check(flags.confirmed, 'Sahkan kategori memori sebelum reset.');
+        check(flags.confirmed, 'Confirm the memory category before resetting.');
         backup = store.backup();
       }
       const value = tx(() => store.memory(action, key ?? 'list', arg, key === 'save' ? readInput() : null));
@@ -189,13 +180,11 @@ async function main() {
         : key
           ? store.project(key).voice
           : store.settings().voice;
-      check(selected, 'Pilih suara dahulu.');
+      check(selected, 'Select a voice first.');
       if (action === 'api-verify') return verifyAPI(store, selected);
-      if (action === 'voice-verified') check(flags.input, 'Rekod hasil sebenar MCP menggunakan --input.');
+      if (action === 'voice-verified') check(flags.input, 'Use --input with the verified MCP result.');
       const actual =
-        action === 'mcp-verify'
-          ? await searchVoices(selected.name.split(/ [-–—] /)[0], selected)
-          : selected;
+        action === 'mcp-verify' ? await searchVoices(selected.name.split(/ [-–—] /)[0], selected) : selected;
       store.recordVoice(actual, 'mcp');
       return { verified: actual, at: now() };
     }
@@ -209,23 +198,23 @@ async function main() {
       return tx(() => story(w, store, key, action, arg));
     if (action === 'verify-output') {
       const files = store.all('SELECT file,digest FROM artifacts WHERE slug=?', key);
-      check(files.length, 'Tiada eksport direkodkan.');
+      check(files.length, 'No exports recorded.');
       const invalid = files
         .filter((r) => !w.has(r.file) || checksum(w.path(r.file)) !== r.digest)
         .map((r) => r.file);
-      check(!invalid.length, 'Fail berubah atau hilang: ' + invalid.join(', '));
+      check(!invalid.length, 'Changed or missing file: ' + invalid.join(', '));
       return { verified: files.length };
     }
     const ctx = context(w, store, key);
     const estimate = flags.credits != null ? Number(flags.credits) : null;
     const current = store.get('SELECT * FROM runs WHERE slug=? AND revision=?', key, ctx.revision);
     if (current && action !== 'publish' && action !== 'render')
-      throw Error('Eksport telah bermula. Sambung publish atau cipta versi baharu.');
+      throw Error('Export started. Resume publish or create a new version.');
     if (action === 'voice-begin') return begin(ctx, estimate);
     if (action === 'voice-clear') {
-      check(flags.confirmed && arg, 'Semak status caj dan ID rakaman sebelum membuka semula.');
+      check(flags.confirmed && arg, 'Check charge status and recording ID before reopening.');
       const row = store.run("DELETE FROM recordings WHERE slug=? AND id=? AND state='pending'", key, arg);
-      check(row.changes === 1, 'ID belum selesai tidak ditemui.');
+      check(row.changes === 1, 'Pending ID missing.');
       return { cleared: arg };
     }
     if (action === 'tts') return await generate(ctx, estimate);
@@ -237,7 +226,7 @@ async function main() {
     if (action === 'scene') return saveScene(ctx, Number(arg), flags.file);
     if (action === 'render') return makeExport(ctx);
     if (action === 'publish') return publish(ctx, arg);
-    throw Error('Arahan tidak dikenali. Cuba menu atau check.');
+    throw Error('Unknown command. Try menu or check.');
   } finally {
     store.close();
   }

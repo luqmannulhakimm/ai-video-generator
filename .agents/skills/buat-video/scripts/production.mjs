@@ -6,7 +6,7 @@ import { render } from './runtime.mjs';
 import { story } from './story.mjs';
 
 export function context(w, store, slug, review = story(w, store, slug)) {
-  check(review.stage === 'approved', 'Selesaikan skrip dan storyboard terkini dahulu.');
+  check(review.stage === 'approved', 'Review the latest script and storyboard first.');
   const { folder, revision } = review;
   const brief = w.json(folder + '/project.json'),
     config = store.project(slug);
@@ -150,7 +150,7 @@ export function prepare(ctx) {
   const { w, work, params, recording } = ctx;
   check(
     recording?.state === 'ready' && checksum(w.path(recording.file)) === recording.digest,
-    'Lampirkan rakaman yang sah.',
+    'Attach a valid recording.',
   );
   const key = audioKey(ctx);
   w.mkdir(work);
@@ -181,15 +181,12 @@ export function prepare(ctx) {
 }
 export function saveScene(ctx, n, file) {
   const { w, work, frames, config } = ctx;
-  check(
-    matches(ctx, 'voice', audioKey(ctx)) && matches(ctx, 'plan', ctx.revision),
-    'Jalankan prepare dahulu.',
-  );
-  check(Number.isSafeInteger(n) && frames[n - 1] > 0, 'Semak nombor atau tempoh babak.');
+  check(matches(ctx, 'voice', audioKey(ctx)) && matches(ctx, 'plan', ctx.revision), 'Run prepare first.');
+  check(Number.isSafeInteger(n) && frames[n - 1] > 0, 'Check scene number and duration.');
   const step = 'scene-' + n,
     target = work + '/' + step + '.mp4',
     temp = work + '/' + randomUUID() + '.mp4';
-  check(w.path(file) !== w.path(target), 'Gunakan klip sumber yang berasingan.');
+  check(w.path(file) !== w.path(target), 'Select a separate source clip.');
   try {
     const info = render(w, 'scene', {
       config,
@@ -232,7 +229,7 @@ export function makeExport(ctx) {
   const { w, store, slug, work, params, config, mediaDir, folder, recording } = ctx;
   const current = status(w, store, slug);
   if (current.stage === 'exported') return current;
-  check(['ready-to-render', 'inspect'].includes(current.stage), 'Peringkat semasa: ' + current.stage);
+  check(['ready-to-render', 'inspect'].includes(current.stage), 'Current stage: ' + current.stage);
   const inputs = inputDigest(ctx);
   const name = folderName(ctx),
     staging = jobPath(ctx) + '/stage-' + randomUUID();
@@ -242,7 +239,7 @@ export function makeExport(ctx) {
   for (const k of ['sfx', 'music'])
     if (config[k]) {
       const rel = mediaDir + '/' + k + '.wav';
-      check(w.has(rel), 'Sediakan ' + rel);
+      check(w.has(rel), 'Provide ' + rel);
       paths[k] = w.path(rel);
     }
   for (const k of ['font', 'watermark']) if (config[k]) paths[k] = w.path(config[k]);
@@ -261,11 +258,14 @@ export function makeExport(ctx) {
     });
     if (config.saveCaption)
       w.write(
-        staging + '/' + name + ' - Kapsyen.md',
+        staging +
+          '/' +
+          name +
+          (/^(bm|ms|malay|bahasa melayu)/i.test(config.language) ? ' - Kapsyen.md' : ' - Caption.md'),
         w.read(folder + '/caption.md') ||
           [ctx.brief.topic, ctx.script, config.cta].filter(Boolean).join('\n\n') + '\n',
       );
-    check(inputDigest(ctx) === inputs, 'Bahan berubah. Render semula.');
+    check(inputDigest(ctx) === inputs, 'Inputs changed. Render again.');
     const files = stagedFiles(w, staging);
     const reviewId = hash(inputs, files);
     const preview = { inputs, qa, files, reviewId, staging, output: config.output + '/' + name };
@@ -281,24 +281,27 @@ export function publish(ctx, reviewId) {
   const { w, store, slug, revision, recording } = ctx;
   const current = status(w, store, slug);
   if (current.stage === 'exported') return current;
-  check(['inspect', 'publishing'].includes(current.stage), 'Semak hasil render dahulu.');
+  check(['inspect', 'publishing'].includes(current.stage), 'Inspect the render first.');
   const preview = w.json(reviewManifest(ctx));
   const { staging, output, inputs, files } = preview;
-  check(staging.startsWith(jobPath(ctx) + '/stage-') && staging.split('/').length === 4, 'Staging salah.');
+  check(
+    staging.startsWith(jobPath(ctx) + '/stage-') && staging.split('/').length === 4,
+    'Invalid staging directory.',
+  );
   check(
     output.startsWith(ctx.config.output + '/') &&
       output.split('/').length === ctx.config.output.split('/').length + 1,
-    'Folder sasaran salah.',
+    'Invalid target folder.',
   );
   check(
     inputs === inputDigest(ctx) && reviewId === hash(inputs, files) && preview.reviewId === reviewId,
-    'Bahan berubah. Semak hasil terkini.',
+    'Inputs changed. Check the latest render.',
   );
   const moved = !w.has(staging);
-  check(!moved || (current.stage === 'publishing' && current.output === output), 'Staging hilang.');
-  check(hash(stagedFiles(w, moved ? output : staging)) === hash(files), 'Fail eksport telah diubah.');
+  check(!moved || (current.stage === 'publishing' && current.output === output), 'Staging folder missing.');
+  check(hash(stagedFiles(w, moved ? output : staging)) === hash(files), 'Export files changed.');
   if (!moved) {
-    check(!w.has(output), 'Folder sudah digunakan. Render versi baharu.');
+    check(!w.has(output), 'Folder already in use. Render a new version.');
     if (current.stage !== 'publishing') {
       store.run(
         "INSERT INTO runs VALUES(?,?,?,'publishing',?,?)",
@@ -308,7 +311,7 @@ export function publish(ctx, reviewId) {
         recording.voice,
         now(),
       );
-    } else check(current.output === output, 'Semak destinasi eksport.');
+    } else check(current.output === output, 'Check the export destination.');
     fs.renameSync(w.path(staging), w.path(output));
   }
   const done = store.transaction(() => store.finish(slug, revision, output, recording.voice));

@@ -1,0 +1,426 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { homedir } from 'node:os';
+import { basename, extname, isAbsolute } from 'node:path';
+import { parseArgs } from 'node:util';
+import { spawn, execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { workspace, resolveRoot, dbFile, source, home, hash, check } from './workspace.mjs';
+import { openStore } from './store.mjs';
+import { status } from './production.mjs';
+
+const { values: opts } = parseArgs({
+  options: {
+    root: { type: 'string' },
+    port: { type: 'string' },
+    page: { type: 'string' },
+    open: { type: 'boolean' },
+    background: { type: 'boolean' },
+  },
+});
+const root = resolveRoot(opts.root),
+  w = workspace(root);
+const port = Number(opts.port ?? 4317);
+check(Number.isInteger(port) && port >= 0 && port <= 65535, 'Invalid port.');
+check(w.has(dbFile) || opts.root?.trim(), 'Choose a studio folder with --root "path".');
+const entry = fileURLToPath(new URL('studio.mjs', import.meta.url));
+const assets = new Map(
+  ['index.html', 'app.js', 'style.css', 'wave.js', 'icons.js'].map((name) => [
+    '/' + name,
+    new URL('../dashboard/' + name, import.meta.url),
+  ]),
+);
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.mp4': 'video/mp4',
+  '.png': 'image/png',
+  '.wav': 'audio/wav',
+  '.srt': 'application/octet-stream',
+  '.md': 'text/plain; charset=utf-8',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+};
+const identity = hash(root, entry);
+const page = ['history', 'characters', 'memory', 'style', 'voice', 'settings'].includes(opts.page)
+  ? '#' + opts.page
+  : '';
+function openBrowser(url) {
+  const [bin, ...args] =
+    process.platform === 'win32' && isAbsolute(url)
+      ? ['explorer.exe', url]
+      : process.platform === 'darwin'
+        ? ['open', url]
+        : process.platform === 'win32'
+          ? ['rundll32.exe', 'url.dll,FileProtocolHandler', url]
+          : ['xdg-open', url];
+  const child = spawn(bin, args, { detached: true, stdio: 'ignore' });
+  child.on('error', () => console.error('Open the printed URL in your browser.'));
+  child.unref();
+}
+function announce(url) {
+  console.log(url + '/' + page);
+  if (opts.open) openBrowser(url + '/' + page);
+}
+function cli(args, body) {
+  return new Promise((resolve, reject) => {
+    const p = execFile(
+      process.execPath,
+      [entry, ...args, '--root', root, ...(body ? ['--input', '-'] : [])],
+      { timeout: 180000, maxBuffer: 4 * 1024 * 1024 },
+      (err, out, stderr) => {
+        if (err) return reject(Error(stderr.trim().slice(-600) || 'Could not complete this action.'));
+        try {
+          resolve(JSON.parse(out));
+        } catch {
+          reject(Error('Unexpected studio response.'));
+        }
+      },
+    );
+    p.stdin.on('error', () => {});
+    p.stdin.end(body ? JSON.stringify(body) : '');
+  });
+}
+let health;
+const files = new Map();
+function register(file, bytes) {
+  const ext = extname(file).toLowerCase();
+  if (!['.mp4', '.png', '.wav', '.srt', '.md', '.jpg', '.jpeg', '.webp'].includes(ext) || !w.has(file))
+    return null;
+  const id = hash(identity, file);
+  files.set(id, file);
+  return { url: '/media/' + id, name: basename(file), ext, bytes };
+}
+async function state() {
+  if (!w.has(dbFile)) return { setupRequired: true, root };
+  if (!health) await healthCheck();
+  files.clear();
+  const db = await openStore(w);
+  try {
+    const settings = db.settings();
+    const missing = w.missing();
+    if (!w.has(settings.output) && !missing.includes(settings.output)) missing.push(settings.output);
+    const projects = db.all('SELECT slug,topic,created FROM projects ORDER BY created DESC').map((p) => {
+      const dir = source + '/' + p.slug;
+      try {
+        const brief = w.json(dir + '/project.json');
+        const s = status(w, db, p.slug);
+        const artifacts = db
+          .all('SELECT file,bytes FROM artifacts WHERE slug=? ORDER BY rowid DESC', p.slug)
+          .map((x) => register(x.file, x.bytes))
+          .filter(Boolean);
+        return {
+          ...p,
+          stage: s.stage,
+          seconds: brief.seconds,
+          platform: brief.platform,
+          voice: s.actualVoice || brief.voice?.name,
+          files: artifacts,
+          folder: s.output,
+        };
+      } catch {
+        return { ...p, stage: 'needs-attention', files: [] };
+      }
+    });
+    const actors = db.all('SELECT id,current FROM characters ORDER BY name').map((a) => {
+      const items = Array.from({ length: a.current }, (_, i) => db.character(a.id, a.current - i));
+      return {
+        ...items[0],
+        versions: items,
+        portrait: items[0].references?.map((f) => register(f)).find((f) => f?.ext.match(/png|webp|jpg|jpeg/))
+          ?.url,
+      };
+    });
+    return {
+      root,
+      settings,
+      missing,
+      projects,
+      actors,
+      health,
+      voices: db.all('SELECT * FROM voices ORDER BY name'),
+      ideas: db.list('ideas'),
+      preferences: db.list('preferences'),
+      revision: hash(settings),
+    };
+  } finally {
+    db.close();
+  }
+}
+async function healthCheck() {
+  const { node, git, sqlite, render, apiKeyPresent } = await cli(['check']);
+  health = { node, git, sqlite, render, apiKeyPresent };
+}
+async function action(d) {
+  switch (d.action) {
+    case 'stop':
+      setTimeout(() => {
+        server.close();
+        server.closeAllConnections();
+      }, 300);
+      return {};
+    case 'switch': {
+      check(
+        typeof d.root === 'string' && isAbsolute(d.root) && d.trusted === true,
+        'Confirm an absolute path to a trusted folder.',
+      );
+      const next = resolveRoot(d.root);
+      check(next !== homedir() && next !== root, 'Choose another studio folder.');
+      workspace(next);
+      check(!fs.existsSync(next) || fs.statSync(next).isDirectory(), 'Choose a directory.');
+      const url = await new Promise((resolve, reject) => {
+        execFile(
+          process.execPath,
+          [fileURLToPath(import.meta.url), '--root', next, '--background'],
+          { timeout: 5000 },
+          (err, out) => {
+            if (err || !/^http:\/\/127\.0\.0\.1:\d+\/$/.test(out.trim()))
+              reject(Error('Unable to start the selected studio.'));
+            else resolve(out.trim());
+          },
+        );
+      });
+      return { url };
+    }
+    case 'setup':
+      await cli(['setup']);
+      await healthCheck();
+      return { root };
+    case 'check':
+      await healthCheck();
+      return health;
+    case 'runtime':
+      await cli(['runtime']);
+      await healthCheck();
+      return health;
+    case 'settings': {
+      const db = await openStore(w);
+      try {
+        return db.transaction(() => {
+          check(
+            d.revision === hash(db.settings()),
+            'Settings changed in another window. Refresh before saving.',
+          );
+          check(d.patch && typeof d.patch === 'object' && !Array.isArray(d.patch), 'Expected settings.');
+          return db.configure(d.patch);
+        });
+      } finally {
+        db.close();
+      }
+    }
+    case 'backup':
+      return cli(['backup']);
+    case 'export':
+      return cli(['export-memory']);
+    case 'verify':
+      return cli([d.api ? 'api-verify' : 'mcp-verify']);
+    case 'search':
+      return cli(['mcp-search'], { search: d.search });
+    case 'reveal': {
+      const output = (await cli(['settings'])).output;
+      const dir = d.folder || output;
+      check(
+        dir === output ||
+          [...files.values()].some((f) => f.slice(0, f.lastIndexOf('/')) === dir && f.endsWith('.mp4')),
+        'Choose an export folder.',
+      );
+      const path = w.path(dir);
+      check(fs.statSync(path).isDirectory(), 'Folder missing. Run setup.');
+      openBrowser(path);
+      return {};
+    }
+    case 'actor': {
+      const actor = d.actor;
+      if (actor.references)
+        check(
+          actor.references.every(
+            (f) => f.startsWith(home + '/characters/') || f.startsWith(home + '/brand/'),
+          ),
+          'Use images imported through the studio.',
+        );
+      return cli(['characters', 'save'], actor);
+    }
+    case 'upload': {
+      const ext = String(d.ext).toLowerCase();
+      check(
+        ['.jpg', '.jpeg', '.png', '.webp', '.otf', '.ttf'].includes(ext),
+        'Choose a PNG, JPG, WebP, OTF or TTF file.',
+      );
+      const data = Buffer.from(d.data, 'base64');
+      check(data.length > 0 && data.length <= 8 * 1024 * 1024, 'Choose a file up to 8 MB.');
+      const file = home + '/brand/' + randomUUID() + ext;
+      fs.writeFileSync(w.path(file), data, { flag: 'wx', mode: 0o600 });
+      return { file };
+    }
+    case 'memory': {
+      check(
+        ['preferences', 'ideas'].includes(d.table) && ['save', 'forget', 'reset'].includes(d.op),
+        'Invalid memory action.',
+      );
+      check(!d.id || /^[a-f0-9-]+$/.test(d.id), 'Invalid record.');
+      if (d.op === 'reset') check(d.confirm === d.table, 'Confirm the selected category.');
+      return cli(
+        [d.table, d.op, ...(d.id ? [d.id] : []), ...(d.op === 'reset' ? ['--confirmed'] : [])],
+        d.op === 'save' ? d.value : null,
+      );
+    }
+    default:
+      throw Error('Unknown action.');
+  }
+}
+function serveMedia(req, res, id) {
+  const file = files.get(id);
+  if (!file) {
+    res.writeHead(404);
+    return res.end();
+  }
+  const path = w.path(file),
+    stat = fs.statSync(path);
+  check(stat.isFile(), 'File missing.');
+  const size = stat.size,
+    range = req.headers.range;
+  let start = 0,
+    end = size - 1;
+  if (range) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (m) {
+      start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+      if (m[1] && m[2]) end = Math.min(end, Number(m[2]));
+    }
+    if (!m || start > end || !Number.isSafeInteger(start)) {
+      res.writeHead(416, { 'Content-Range': 'bytes */' + size });
+      return res.end();
+    }
+    res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + size);
+  }
+  res.setHeader(
+    'Content-Disposition',
+    "inline; filename*=UTF-8''" + encodeURIComponent(basename(file)).replaceAll("'", '%27'),
+  );
+  res.writeHead(range ? 206 : 200, {
+    'Content-Type': types[extname(file).toLowerCase()],
+    'Content-Length': end - start + 1,
+    'Accept-Ranges': 'bytes',
+  });
+  if (req.method === 'HEAD' || !size) return res.end();
+  const stream = fs.createReadStream(path, { start, end });
+  res.on('close', () => stream.destroy());
+  stream.on('error', () => res.destroy());
+  stream.pipe(res);
+}
+const server = http.createServer(async (req, res) => {
+  const json = (code, obj) => {
+    res.writeHead(code, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(obj));
+  };
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
+  );
+  const host = req.headers.host,
+    p = server.address().port;
+  if (
+    !['127.0.0.1:' + p, 'localhost:' + p].includes(host) ||
+    (req.headers.origin && req.headers.origin !== 'http://' + host) ||
+    (req.url !== '/' && ['cross-site', 'same-site'].includes(req.headers['sec-fetch-site']))
+  )
+    return json(403, { error: 'Local access only.' });
+  const path = req.url === '/' ? '/index.html' : req.url;
+  try {
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      if (assets.has(path)) {
+        res.setHeader('Content-Type', types[extname(path)]);
+        return res.end(fs.readFileSync(assets.get(path)));
+      }
+      if (path.startsWith('/media/')) return serveMedia(req, res, path.slice(7));
+      if (path === '/identity') return json(200, { identity });
+      if (path === '/api/state' && req.headers['x-studio'] === '1') return json(200, await state());
+    }
+    if (
+      req.method === 'POST' &&
+      path === '/api/action' &&
+      req.headers['x-studio'] === '1' &&
+      req.headers.origin === 'http://' + host &&
+      req.headers['content-type'] === 'application/json'
+    ) {
+      const chunks = [];
+      let n = 0;
+      for await (const part of req) {
+        n += part.length;
+        if (n > 12 * 1024 * 1024) return json(413, { error: 'File is too large.' });
+        chunks.push(part);
+      }
+      const d = JSON.parse(Buffer.concat(chunks).toString());
+      check(['setup', 'switch', 'stop'].includes(d.action) || w.has(dbFile), 'Set up the studio first.');
+      return json(200, await action(d));
+    }
+    return json(404, { error: 'Not found.' });
+  } catch (e) {
+    if (!res.headersSent) json(400, { error: e.message });
+    else res.destroy();
+  }
+});
+async function launch() {
+  if (port) {
+    const url = 'http://127.0.0.1:' + port;
+    try {
+      const response = await fetch(url + '/identity', {
+        signal: AbortSignal.timeout(750),
+        redirect: 'error',
+      });
+      if ((await response.json()).identity === identity) {
+        announce(url);
+        process.send?.(url + '/' + page);
+        return;
+      }
+    } catch {}
+  }
+  if (opts.background) {
+    const proc = spawn(
+      process.execPath,
+      [
+        fileURLToPath(import.meta.url),
+        '--root',
+        root,
+        ...(opts.port ? ['--port', String(port)] : []),
+        '--page',
+        opts.page || '',
+        ...(opts.open ? ['--open'] : []),
+      ],
+      { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], detached: true, windowsHide: true },
+    );
+    proc.once('message', (msg) => {
+      console.log(msg);
+      proc.disconnect();
+      proc.unref();
+    });
+    proc.once('exit', (code) => {
+      if (code) {
+        console.error('Could not start the dashboard. Check the port.');
+        process.exitCode = code;
+      }
+    });
+    return;
+  }
+  server.once('error', (err) => {
+    if (err.code === 'EADDRINUSE' && !opts.port) server.listen(0, '127.0.0.1');
+    else {
+      console.error('Port unavailable. Choose another --port.');
+      process.exitCode = 1;
+    }
+  });
+  server.once('listening', () => {
+    const url = 'http://127.0.0.1:' + server.address().port;
+    announce(url);
+    process.send?.(url + '/' + page);
+  });
+  server.listen(port, '127.0.0.1');
+}
+await launch();

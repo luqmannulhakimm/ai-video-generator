@@ -13,7 +13,7 @@ def animate(plan_path, scene_number, draw):
     plan_path = Path(plan_path)
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     if not 1 <= scene_number <= len(plan["shots"]):
-        raise ValueError("Semak nombor babak.")
+        raise ValueError("Check the scene number.")
     shot = plan["shots"][scene_number-1]
     width, height, fps = plan["width"], plan["height"], plan["fps"]
     clip = plan_path.parent / f"source-{scene_number}.mp4"
@@ -27,11 +27,11 @@ def animate(plan_path, scene_number, draw):
             for i in range(shot["frames"]):
                 image = draw(shot, i/fps, i/max(shot["frames"]-1, 1), width, height)
                 if image.size != (width, height):
-                    raise ValueError("Saiz bingkai tidak sepadan.")
+                    raise ValueError("Unexpected frame dimensions.")
                 writer.stdin.write(image.convert("RGB").tobytes())
             writer.stdin.close()
             if writer.wait():
-                raise RuntimeError("FFmpeg gagal menghasilkan klip.")
+                raise RuntimeError("FFmpeg could not encode this clip.")
         partial.replace(clip)
     finally:
         partial.unlink(missing_ok=True)

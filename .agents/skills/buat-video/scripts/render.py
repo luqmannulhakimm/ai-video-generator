@@ -27,7 +27,7 @@ def ff(*args, cwd=None, info=False):
         cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
     )
     log = result.stderr.decode(errors="replace")
-    require(result.returncode == 0, log[-1400:] or "FFmpeg gagal.")
+    require(result.returncode == 0, log[-1400:] or "FFmpeg failed.")
     return log if info else result.stdout
 
 
@@ -53,7 +53,7 @@ def wav_length(path):
 def audible(path):
     report = ff(*local(path), "-vn", "-af", "volumedetect", "-f", "null", "-", info=True)
     level = re.search(r"mean_volume: ([-\d.]+) dB", report)
-    require(level and float(level[1]) > -60, "Audio senyap atau tidak dapat dibaca.")
+    require(level and float(level[1]) > -60, "Audio is silent or unreadable.")
     return float(level[1])
 
 
@@ -77,11 +77,11 @@ def cues(scenes, alignment, speed, duration):
         chars = "".join(alignment["characters"])
         starts = alignment["character_start_times_seconds"]
         ends = alignment["character_end_times_seconds"]
-        require(len(chars) == len(starts) == len(ends), "Masa perkataan tidak lengkap.")
+        require(len(chars) == len(starts) == len(ends), "Incomplete word timings.")
         words = [(m[0], round(1000 * starts[m.start()] / speed), round(1000 * ends[m.end()-1] / speed))
                  for m in re.finditer(r"\S+", chars)]
         require([w[0] for w in words] == " ".join(s["vo"] for s in scenes).split(),
-                "Teks penjajaran berbeza daripada narasi.")
+                "Alignment text differs from narration.")
     clock = pos = 0
     subtitles = []
     for s in scenes:
@@ -94,11 +94,11 @@ def cues(scenes, alignment, speed, duration):
                 a = clock + round(s["ms"] * start / len(terms))
                 b = clock + round(s["ms"] * end / len(terms))
             require(0 <= a < b <= duration and (not subtitles or subtitles[-1][1] <= a),
-                    "Semak masa sari kata dan tempoh rakaman.")
+                    "Check subtitle timing and recording duration.")
             subtitles.append((a, b, " ".join(terms[start:end])))
         pos += len(terms)
         clock += s["ms"]
-    require(subtitles and clock == duration, "Tiada sari kata atau durasi tersasar.")
+    require(subtitles and clock == duration, "Missing subtitles or duration mismatch.")
     return subtitles
 
 
@@ -109,10 +109,10 @@ def prepare(job):
     ff(*local(job["audio"]), "-vn", "-ar", 48000, "-ac", 1, raw)
     original = wav_length(raw)
     speed = original / target
-    require(0.78 <= speed <= 1.25, f"Rakaman {original:.2f}s terlalu jauh daripada sasaran {target}s. Sunting jeda atau semak skrip.")
+    require(0.78 <= speed <= 1.25, f"Recording of {original:.2f}s is too far from the {target}s target. Adjust pauses or review the script.")
     wav = folder / "voice.wav"
     ff("-i", raw, "-af", f"atempo={speed},apad,atrim=duration={target},alimiter=limit=0.93:latency=1", wav)
-    require(abs(wav_length(wav) - target) < .01, "Masa WAV tidak tepat.")
+    require(abs(wav_length(wav) - target) < .01, "Unexpected WAV duration.")
     volume = audible(wav)
     raw.unlink()
     lines = cues(job["scenes"], job.get("alignment"), speed, target*1000)
@@ -132,7 +132,7 @@ def scene(job):
     ff("-xerror", *local(job["source"]), "-map", "0:v:0", "-an", "-vf", vf, "-frames:v", count,
        "-c:v", "libx264", "-preset", "fast", "-crf", "16", "-threads", "4", dest)
     raw = ff("-xerror", "-i", dest, "-vf", "scale=1:1,format=gray", "-f", "rawvideo", "-")
-    require(len(raw) == count, f"Klip terlalu pendek. Perlukan {count} bingkai, ada {len(raw)}.")
+    require(len(raw) == count, f"Clip too short. Expected {count} frames, found {len(raw)}.")
     return {"frames": count}
 
 
@@ -168,8 +168,8 @@ def export(job):
         if cfg["font"]:
             name_on_disk = Path(job["font"])
             face = ImageFont.truetype(str(name_on_disk), 20).getname()[0]
-            require(re.fullmatch(r"[\w .-]+", face), "Nama keluarga fon tidak sesuai untuk sari kata.")
-            require(name_on_disk.suffix.lower() in (".otf", ".ttf"), "Gunakan fon OTF atau TTF.")
+            require(re.fullmatch(r"[\w .-]+", face), "Unsupported subtitle font family.")
+            require(name_on_disk.suffix.lower() in (".otf", ".ttf"), "Use an OTF or TTF font.")
             family = f",FontName={face}"
             # Only use a new temporary directory for the font referenced by this run.
             fonts = Path(tempfile.mkdtemp(prefix="type-", dir=work))
@@ -195,10 +195,10 @@ def export(job):
     if cfg["saveWav"]:
         shutil.copyfile(work / "voice.wav", dest / (job["voice"] + " - " + name + ".wav"))
     if cfg["saveCover"]:
-        cover = dest / (name + " - Kulit.png")
+        cover = dest / (name + (" - Kulit.png" if re.match(r"^(bm|ms|malay|bahasa melayu)",cfg["language"],re.I) else " - Cover.png"))
         if job.get("cover"):
             with Image.open(job["cover"]) as im:
-                require(im.size == (width, height), "Saiz kulit salah.")
+                require(im.size == (width, height), "Incorrect cover dimensions.")
                 im.convert("RGB").save(cover)
         else:
             ff("-ss", min(.7,job["seconds"]/2), "-i", movie, "-frames:v", 1, "-update", 1, cover)
@@ -206,8 +206,8 @@ def export(job):
     log = ff("-xerror","-i", movie, "-map", "0:v:0", "-map","0:a:0", "-vf",
              "blackdetect=d=0.3:pix_th=0.06", "-progress","pipe:2","-nostats","-f","null","-",info=True)
     count = re.findall(r"^frame=(\d+)", log, re.M)
-    require(count and int(count[-1]) == sum(job["frames"]) and f"{width}x{height}" in log, "Salah jumlah bingkai atau resolusi.")
-    require("black_start:" not in log, "Bingkai hitam berpanjangan. Periksa babak.")
+    require(count and int(count[-1]) == sum(job["frames"]) and f"{width}x{height}" in log, "Incorrect frame count or resolution.")
+    require("black_start:" not in log, "Extended black frames detected. Review the scenes.")
     level = audible(movie)
     n = len(job["frames"])
     cols = min(4, n)
@@ -219,7 +219,7 @@ def export(job):
         raw = ff("-ss",(start+size//2)/fps,"-i",movie,"-frames:v","1","-vf",f"scale={x}:{y}",
                  "-pix_fmt","rgb24","-f","rawvideo","-")
         image = Image.frombytes("RGB", (x,y), raw)
-        require(max(ImageStat.Stat(image).mean) > 3, f"Semak babak {i+1} yang gelap.")
+        require(max(ImageStat.Stat(image).mean) > 3, f"Review dark scene {i+1}.")
         sheet.paste(image, ((i%cols)*x,(i//cols)*y))
         start += size
     sheet.save(work / "review.jpg", quality=91)

@@ -1,64 +1,69 @@
 # AI Video Generator
 
-Skill Codex untuk menghasilkan video daripada satu topik. Pilih idea dalam chat, bina skrip dan animasi, kemudian dapatkan MP4 dengan narasi dan sari kata. Setiap video mempunyai folder sendiri. Tetapan, watak dan kemajuan disimpan secara tempatan dalam SQLite.
+A Codex skill for creating narrated videos from a topic. Write a prompt in chat, review the script and storyboard if you want, and get a finished MP4. A local dashboard manages visual style, voice, cast, memory and exports.
 
-## Mula dalam tiga langkah
+- **Chat and dashboard language** · English
+- **Default video language** · Malaysian Malay (BM Malaysia), configurable in Settings
+- **Storage** · Local folders and SQLite, one database per studio
 
-**1. Pasang keperluan.** Gunakan Codex dengan sokongan skill, [Git](https://git-scm.com/downloads), [Node.js LTS](https://nodejs.org/en/download) 22.13+ dengan `node:sqlite` dan [Python](https://www.python.org/downloads/) 3.9+ dengan pip dan venv. Pada Windows pastikan `py -3` boleh digunakan. Untuk macOS dan Linux gunakan `python3`.
+## Quick start
 
-**2. Clone dan pasang.** Perintah yang sama boleh digunakan dalam PowerShell dan Terminal.
+Install Codex with skill support, [Git](https://git-scm.com/downloads), [Node.js](https://nodejs.org/en/download) 22.13+ with `node:sqlite`, and [Python](https://www.python.org/downloads/) 3.9+ with pip and venv. Python powers local rendering. Use `python3` on macOS and Linux or `py -3` on Windows.
+
+Run these commands in Terminal or PowerShell.
 
 ```sh
 git clone https://github.com/luqmannulhakimm/ai-video-generator.git
 cd ai-video-generator
-node install.mjs
+node install.mjs --root "../Video Studio"
+node dashboard.mjs --root "../Video Studio" --open
 ```
 
-Pemasang menyalin skill ke `$CODEX_HOME/skills/buat-video` atau `~/.codex/skills/buat-video`. Jika hanya mahu guna dalam clone, buka folder repo dalam Codex. Skill projek sudah ada dalam `.agents/skills/buat-video/`.
+1. Choose a trusted studio folder. Replace `../Video Studio` in both commands to use another location. Setup creates missing directories and preserves existing settings.
+2. In **Settings**, check the local render tools and install the runtime if needed. Select your preferred video language. In **Voice & audio**, choose a narrator from your own ElevenLabs account or use a matching local recording in chat.
+3. Open the same studio folder in a fresh Codex session. Type `$buat-video` to open the dashboard and choose **Create video** or **Resume project**. You can also enter a full prompt immediately.
 
-**3. Buka sesi Codex baharu** dalam folder pilihan untuk studio dan taip `$buat-video setup`. Pilih root studio, semak alatan dan tentukan suara. Jika folder belum ada, beri laluan yang dikehendaki kepada Codex. Setup mencipta folder yang hilang dan boleh diulang. Gunakan root ini untuk membuka semula studio.
+The dashboard uses the Node runtime and browser modules. No frontend build or npm installation is required. It listens on the loopback interface only, normally at [127.0.0.1:4317](http://127.0.0.1:4317). Use the printed URL if another port is selected. Keep the terminal running or launch through Codex with `$buat-video dashboard`. Use **Settings → Stop dashboard** to end a background session.
 
-Untuk memasang sambil mencipta root kosong, gantikan langkah `node install.mjs` dengan `node install.mjs --root "../Studio Video"`. Untuk naik taraf kemudian, gunakan `git pull --ff-only` dan `node install.mjs --update`. Naik taraf menyimpan salinan pemasangan lama. Pilih `--dest` jika mahu menetapkan direktori pemasangan khusus.
+## In chat
 
-## Guna dalam chat
-
-Taip **AI Video Generator** atau **`$buat-video`**. Jika pemilih interaktif tiada, balas dengan nombor atau teks biasa.
-
-| Menu | Apa yang boleh dibuat |
+| Prompt | Result |
 | --- | --- |
-| 1. Buat video | Masukkan tajuk sendiri, pilih idea tersimpan atau cari topik termasuk trend Malaysia. |
-| 2. Sambung projek | Semak revisi dan sambung daripada langkah atau babak yang masih diperlukan. |
-| 3. Watak | Cipta watak, simpan aset dan versi atau pilih watak default. |
-| 4. Setup | Urus root, suara, kredit, bahasa, platform, tempoh, gaya dan hasil eksport. |
-| 5. Memori | Lihat, ubah, lupakan atau eksport pilihan dan idea. |
-| 6. Sejarah & output | Semak projek, buka MP4 atau buat versi baharu. |
+| `$buat-video` | Open the studio with a two-choice chat menu. |
+| `$buat-video Find trending science topics in Malaysia this week` | Suggest topics using live sources when available. |
+| `$buat-video Why do stars twinkle? 30 seconds, Approval` | Review the script and storyboard before production. |
+| `$buat-video Make a 45-second video about eclipses, Persistence` | Continue through export without creative approval pauses. |
+| `$buat-video Resume my eclipse project` | Continue from the last valid checkpoint. |
+| `$buat-video dashboard` | Open just the local dashboard. |
 
-**Approval** memberi dua tempat untuk menyemak kerja. Luluskan skrip, kemudian storyboard. Produksi diteruskan hingga MP4.
+Both modes respect provider access, authorization and credit limits. A suspended chat can resume later. Closing a chat does not schedule background video production. The dashboard never generates paid speech or publishes to social media.
 
-**Persistence** membolehkan Codex menyemak sendiri dan terus menghasilkan MP4. Ia masih mematuhi ketersediaan alat, had kredit dan izin penggunaan. Kedua-dua mod menyimpan kemajuan. Buka semula sesi untuk menyambung selepas gangguan.
+## In the dashboard
 
-Contoh permintaan dalam chat
+| Page | Controls |
+| --- | --- |
+| Overview | Active style, narrator, video language, review mode, recent exports and unfinished projects |
+| Project history | Search, filter, play video, download files, open folders and copy chat prompts |
+| Characters | Save appearance and image references, edit versions and select a default |
+| Memory | Manage persistent preferences and saved ideas, export JSON and reset categories |
+| Visual style | Select a preset or custom direction, brand, palette, font, watermark and closing line |
+| Voice & audio | Search and verify a narrator, choose a model, tone, music and effects |
+| Settings | Change format, language, duration, workflow, spending limit, exports and studio folder. Check tools, repair missing folders and back up SQLite. |
+
+Use **Ctrl+K** or **⌘K** to find a project. Defaults apply to new projects. Existing projects keep their snapshots. Reload the dashboard after changes from chat. A studio switch opens a separate workspace. Use that folder in Codex as well.
+
+## Voice and rendering
+
+Voice search uses [ElevenLabs MCP](https://elevenlabs.io/docs/eleven-api/resources/mcp-server) through the Codex CLI with a server named `elevenlabs`. Verification checks read access. Speech generation can consume credits. An alternative for [speech with timestamps](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps) is a local `ELEVENLABS_API_KEY` environment variable. Keep keys out of chat, forms, project files and Git.
+
+Codex writes the script, creates scene-specific animation code and reviews the result. The local tools check revisions, align audio, validate frames and assemble the MP4 with FFmpeg. The Python runtime uses Pillow and imageio-ffmpeg. Set `BUAT_VIDEO_PYTHON` for an existing interpreter or `FFMPEG` to override the binary. Complex 3D work may require Blender and additional assets.
+
+[Setup](.agents/skills/buat-video/references/setup.md) · [Topic discovery](.agents/skills/buat-video/references/ideas.md) · [Characters and memory](.agents/skills/buat-video/references/memory.md) · [Production](.agents/skills/buat-video/references/production.md)
+
+## Files and privacy
 
 ```text
-$buat-video cari topik sains harian di Malaysia
-$buat-video Kenapa jalan nampak basah bila panas? 30 saat, Approval
-$buat-video 45 saat tentang gerhana, terus siap
-$buat-video sambung projek gerhana
-$buat-video cipta watak baharu untuk siri sains
-```
-
-## Narasi dan render
-
-- Pilih suara daripada akaun [ElevenLabs MCP](https://elevenlabs.io/docs/eleven-api/resources/mcp-server) sendiri. Carian suara semasa setup menggunakan akses baca sahaja. Penjanaan suara boleh menggunakan kredit. Pilihan lain ialah [API dengan masa sebutan](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps) melalui pemboleh ubah persekitaran `ELEVENLABS_API_KEY` yang telah disediakan pengguna. Jangan masukkan kunci dalam chat atau fail projek.
-- Rakaman sendiri yang sepadan dengan skrip juga boleh digunakan secara offline. Berikan kepada Codex semasa membuat video. Tiada keperluan akaun ElevenLabs untuk rakaman yang sudah tersedia.
-- Setup boleh menyediakan FFmpeg melalui imageio-ffmpeg dan Pillow dalam persekitaran Python khusus untuk root itu. Apabila menggunakan persekitaran sedia ada, tetapkan `BUAT_VIDEO_PYTHON` ke interpreter yang mempunyai pakej tersebut. Binari FFmpeg alternatif boleh dipilih melalui `FFMPEG`.
-- Codex mengarang skrip dan menghasilkan kod serta aset animasi mengikut babak. Renderer 2D menggunakan Pillow. Projek 3D mungkin memerlukan Blender atau alat tambahan pada mesin pengguna. Perintah studio mengurus semakan, penyelarasan audio, klip, eksport dan ujian fail. Carian trend semasa memerlukan akses carian web.
-- [Panduan setup](.agents/skills/buat-video/references/setup.md) · [Cari topik](.agents/skills/buat-video/references/ideas.md) · [Watak dan memori](.agents/skills/buat-video/references/memory.md) · [Produksi](.agents/skills/buat-video/references/production.md)
-
-## Folder studio
-
-```text
-Studio Video/
+Video Studio/
 ├── .buat-video/
 │   ├── studio.sqlite
 │   ├── characters/
@@ -66,38 +71,36 @@ Studio Video/
 │   ├── backups/
 │   └── work/
 ├── studio/
-│   ├── src/videos/<slug>/
-│   └── public/videos/<slug>/
+│   ├── src/videos/<project>/
+│   └── public/videos/<project>/
 └── output/
-    └── Tajuk video/
-        ├── Tajuk video.mp4
-        ├── Tajuk video.srt
-        ├── Narator - Tajuk video.wav
-        ├── Tajuk video - Kulit.png
-        └── Tajuk video - Kapsyen.md
+    └── Video title/
+        ├── Video title.mp4
+        ├── Video title.srt
+        ├── Narrator - Video title.wav
+        ├── Video title - Cover.png
+        └── Video title - Caption.md
 ```
 
-Hasil sampingan boleh dimatikan. Tajuk berulang dapat folder versi seperti `Tajuk video (v2)/`. Fail sumber dan semakan kekal dalam studio. Sandarkan keseluruhan root jika mahu memindahkan studio ke komputer lain.
+Companion files are optional. Malay exports use localized cover and caption names. Repeat titles get a versioned folder. Back up the whole studio to preserve media. Database backups contain metadata only.
 
-Pemasang hanya memasukkan kod dan panduan. Tiada akaun, suara, sejarah atau contoh video pengguna dibekalkan. Gunakan root data berasingan daripada repo untuk memudahkan sandaran. Jika root di dalam projek Git lain, pastikan folder data itu dikecualikan daripada Git juga.
+The package includes code, documentation and tests. Each user supplies their own accounts, settings and content. Local storage is separate from requests sent to Codex, search tools and voice providers. Keep studios outside shared repositories. Only use trusted studio directories on a trusted machine. The local server has no user login. Do not expose or proxy it to a network.
 
-## Ujian untuk penyumbang
+## Update and test
+
+The installer copies the package to `$CODEX_HOME/skills/buat-video` or `~/.codex/skills/buat-video`. Use `--dest` for an alternate installation. For project-only use, open the clone in Codex with its bundled skill.
+
+Stop running dashboards before updating. From the clone run
 
 ```sh
-node --test tests/studio.test.mjs
+git pull --ff-only
+node install.mjs --update
 ```
 
-Untuk ujian video penuh, sediakan runtime melalui setup. Jika runtime berada di root lain, tetapkan `BUAT_VIDEO_PYTHON` kepada laluan mutlak interpreter itu.
+The installer backs up the previous skill. Reopen your studio in a new Codex session. To run tests from the clone use
 
 ```sh
-STUDIO_MEDIA_TESTS=1 node --test tests/studio.test.mjs
+node --test tests/dashboard.test.mjs tests/studio.test.mjs
 ```
 
-Dalam PowerShell
-
-```powershell
-$env:STUDIO_MEDIA_TESTS = '1'
-node --test tests/studio.test.mjs
-```
-
-Ujian menggunakan folder sementara, suara ujian sintetik dan animasi asal ringkas. Tiada panggilan berbayar. Semak juga [arahan skill](.agents/skills/buat-video/SKILL.md) jika mahu mengubah aliran chat.
+For full offline media tests set `BUAT_VIDEO_PYTHON` to the absolute path of the prepared Python interpreter and `STUDIO_MEDIA_TESTS` to `1` first. Tests create temporary studios and use synthetic audio. They never call paid voice generation.

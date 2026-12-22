@@ -1,0 +1,1075 @@
+import { icon as i, mark } from './icons.js';
+import { wave } from './wave.js';
+const $ = (s) => document.querySelector(s),
+  $$ = (s) => [...document.querySelectorAll(s)];
+const esc = (s) =>
+  String(s ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const pages = {
+  overview: 'Overview',
+  history: 'Project history',
+  characters: 'Characters',
+  memory: 'Memory',
+  style: 'Visual style',
+  voice: 'Voice & audio',
+  settings: 'Settings',
+};
+const route = () => (Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
+let data,
+  s,
+  page,
+  filter = 'All',
+  timer,
+  tab = 'preferences',
+  searchResults = [],
+  busy = false;
+const dialog = $('dialog');
+const voiceName = (name) => name?.split(/ [-–—] /)[0] || 'Not selected';
+const date = (str) =>
+  str
+    ? new Date(str).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+    : 'Never';
+const time = (n) => [Math.floor(n / 60), n % 60].map((x) => String(x).padStart(2, '0')).join(':');
+const styles = [
+  'Explainer animation',
+  'Cinematic 3D',
+  'Motion graphics',
+  'Hand-drawn',
+  'Stop motion',
+  'Minimal vector',
+];
+const styleName = () => (s.style === 'Animasi penerangan' ? styles[0] : s.style);
+const mode = () => ({ ask: 'Ask every time', approval: 'Approval', persistence: 'Persistence' })[s.mode];
+const filename = (path) => path?.split(/[\\/]/).pop();
+const asset = (p, ext) => p.files.find((a) => a.ext === ext);
+const button = (text, op, ico = '', cl = '') =>
+  '<button type="button" data-do="' +
+  esc(op) +
+  '" class="' +
+  cl +
+  '">' +
+  (ico ? i(ico, 16) : '') +
+  esc(text) +
+  '</button>';
+const tiny = (title, op, ico) =>
+  '<button type="button" class="tiny" data-do="' +
+  esc(op) +
+  '" title="' +
+  esc(title) +
+  '" aria-label="' +
+  esc(title) +
+  '">' +
+  i(ico) +
+  '</button>';
+function toast(text, bad = false) {
+  const el = $('#toast');
+  (dialog.open ? dialog : document.body).appendChild(el);
+  el.textContent = text;
+  el.className = bad ? 'on bad' : 'on';
+  clearTimeout(timer);
+  timer = setTimeout(() => (el.className = ''), bad ? 7500 : 3500);
+}
+async function api(body) {
+  const r = await fetch(body ? '/api/action' : '/api/state', {
+    headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
+    ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+  });
+  const v = await r.json();
+  if (!r.ok) throw Error(v.error);
+  return v;
+}
+function frame() {
+  const link = (key) =>
+    '<a href="#' +
+    key +
+    '" ' +
+    (page === key ? 'aria-current="page"' : '') +
+    '>' +
+    i(key, 19) +
+    pages[key] +
+    '</a>';
+  $('aside').innerHTML =
+    '<a class="brand" href="#overview">' +
+    mark +
+    'AI Video Generator</a><nav><small>Workspace</small>' +
+    ['overview', 'history', 'characters', 'memory'].map(link).join('') +
+    '<small>Configuration</small>' +
+    ['style', 'voice', 'settings'].map(link).join('') +
+    '</nav><footer>' +
+    button('Chat commands', 'help', 'chat', 'plain') +
+    '<a href="#settings" class="workspace"><b class="tile">' +
+    i('folder') +
+    '</b><div><strong>' +
+    esc(filename(data.root)) +
+    '</strong><span><em></em>Local studio</span></div>' +
+    i('right', 14) +
+    '</a></footer>';
+  $('header').innerHTML =
+    tiny('Toggle sidebar', 'toggle', 'panel') +
+    '<span class="crumb">Studio</span><span class="crumb separator">/</span><b>' +
+    pages[page] +
+    '</b><div class="spacer"></div><button class="search" data-do="search">' +
+    i('search', 16) +
+    '<span>Search projects</span><kbd>' +
+    (navigator.platform.includes('Mac') ? '⌘' : 'Ctrl') +
+    ' K</kbd></button><div class="divider"></div>' +
+    tiny('Refresh studio', 'refresh', 'refresh') +
+    tiny('Help', 'help', 'help');
+}
+function head(title, desc = '', action = '') {
+  return (
+    '<div class="heading"><div><h1>' +
+    esc(title) +
+    '</h1>' +
+    (desc ? '<p>' + esc(desc) + '</p>' : '') +
+    '</div>' +
+    action +
+    '</div>'
+  );
+}
+function hero() {
+  return (
+    '<section class="hero"><canvas aria-hidden="true"></canvas><div class="hero-copy"><small>' +
+    i('layers', 16) +
+    'Default visual style</small><h2>' +
+    esc(styleName()) +
+    '</h2><div class="specs">' +
+    [s.platform, s.width + ' × ' + s.height, s.fps + ' fps'].map(esc).join('<u></u>') +
+    '</div>' +
+    button('Edit style', 'go:style', 'style', 'accent') +
+    '</div></section>'
+  );
+}
+function project(p) {
+  const movie = asset(p, '.mp4'),
+    cover = asset(p, '.png');
+  const img = cover
+    ? '<img loading="lazy" alt="" src="' + cover.url + '">'
+    : movie
+      ? '<video preload="metadata" muted playsinline src="' + movie.url + '#t=0.35"></video>'
+      : '<div class="draft">' + i('film', 36) + '</div>';
+  return (
+    '<button class="project" data-do="project:' +
+    esc(p.slug) +
+    '"><div class="poster">' +
+    img +
+    '<div class="veil"></div>' +
+    (movie ? '<span class="play">' + i('play', 14) + '</span>' : '<span class="stage">In progress</span>') +
+    (p.seconds ? '<time>' + time(p.seconds) + '</time>' : '') +
+    '</div><strong>' +
+    esc(p.topic) +
+    '</strong><span>' +
+    date(p.created) +
+    '</span></button>'
+  );
+}
+function empty(title, desc, ctrl = '') {
+  return (
+    '<section class="empty"><b class="tile">' +
+    i(page === 'overview' ? 'film' : page, 24) +
+    '</b><h3>' +
+    esc(title) +
+    '</h3><p>' +
+    esc(desc) +
+    '</p>' +
+    ctrl +
+    '</section>'
+  );
+}
+function overview() {
+  const ready = data.projects.filter((p) => p.stage === 'exported');
+  const quick = (ico, label, val, go) =>
+    '<button class="quick ' +
+    ico +
+    '" data-do="go:' +
+    go +
+    '"><b class="tile">' +
+    i(ico, 21) +
+    '</b><div><span>' +
+    label +
+    '</span><strong>' +
+    esc(val) +
+    '</strong></div>' +
+    i('right', 16) +
+    '</button>';
+  return (
+    head('Studio overview', '', button('Open output', 'reveal', 'folder')) +
+    (data.missing.length
+      ? '<p class="alert">Some folders are missing. <a href="#settings">Repair in Settings</a></p>'
+      : '') +
+    hero() +
+    '<section class="quick-grid">' +
+    quick('voice', 'Narrator', voiceName(s.voice?.name), 'voice') +
+    quick(
+      'globe',
+      'Video language',
+      s.language === 'BM Malaysia' ? 'Malay (Malaysia)' : s.language,
+      'settings',
+    ) +
+    quick('workflow', 'Production mode', mode(), 'settings') +
+    '</section>' +
+    '<div class="row section"><h2>Recent exports</h2><a class="more" href="#history">View history ' +
+    i('arrow', 16) +
+    '</a></div>' +
+    (ready.length
+      ? '<div class="grid posters">' + ready.slice(0, 5).map(project).join('') + '</div>'
+      : empty(
+          'No exports yet',
+          'Create a video in Codex chat. Your finished videos will appear here.',
+          button('Chat commands', 'help', 'chat'),
+        )) +
+    (data.projects.some((p) => p.stage !== 'exported')
+      ? '<div class="row section"><h2>In progress</h2></div>' +
+        data.projects
+          .filter((p) => p.stage !== 'exported')
+          .map((p) => result(p))
+          .join('')
+      : '')
+  );
+}
+function history() {
+  return (
+    head(
+      'Project history',
+      data.projects.length + ' projects in this studio',
+      button('Open output', 'reveal', 'folder'),
+    ) +
+    '<div class="row tools"><div class="tabs">' +
+    ['All', 'Exported', 'In progress']
+      .map((v) => button(v, 'filter:' + v, '', filter === v ? 'picked' : ''))
+      .join('') +
+    '</div><input id="filter" type="search" aria-label="Filter projects" placeholder="Filter by title"></div><div class="grid posters" id="list"></div>'
+  );
+}
+function applyFilter() {
+  const q = $('#filter').value.toLowerCase();
+  const list = data.projects.filter(
+    (p) =>
+      (filter === 'All' || (filter === 'Exported') === (p.stage === 'exported')) &&
+      p.topic.toLowerCase().includes(q),
+  );
+  $('#list').innerHTML =
+    list.map(project).join('') || empty('No matching projects', 'Try another title or filter.');
+}
+function result(p) {
+  return (
+    '<button class="result" data-do="project:' +
+    esc(p.slug) +
+    '">' +
+    i('film') +
+    '<div><strong>' +
+    esc(p.topic) +
+    '</strong><span>' +
+    esc(p.stage.replaceAll('-', ' ')) +
+    ' · ' +
+    date(p.created) +
+    '</span></div>' +
+    i('right', 16) +
+    '</button>'
+  );
+}
+function modal(title, html, wide = false) {
+  dialog.className = wide ? 'wide' : '';
+  document.body.appendChild($('#toast'));
+  dialog.innerHTML =
+    '<div class="row modalHead"><h2>' +
+    esc(title) +
+    '</h2>' +
+    tiny('Close', 'close', 'close') +
+    '</div>' +
+    html;
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+}
+function detail(p) {
+  const movie = asset(p, '.mp4');
+  modal(
+    'Project details',
+    '<div class="details">' +
+      (movie
+        ? '<video controls playsinline preload="metadata" src="' + movie.url + '#t=0.05"></video>'
+        : '') +
+      '<div><small>' +
+      esc(p.stage.replaceAll('-', ' ')) +
+      '</small><h2>' +
+      esc(p.topic) +
+      '</h2><p>' +
+      [date(p.created), p.platform, voiceName(p.voice)].filter(Boolean).map(esc).join(' · ') +
+      '</p>' +
+      p.files
+        .map(
+          (f) =>
+            '<a class="file" href="' +
+            f.url +
+            '" download="' +
+            esc(f.name) +
+            '">' +
+            i('download', 16) +
+            '<span>' +
+            esc(f.name) +
+            '</span><b>' +
+            (f.bytes >= 1048576
+              ? (f.bytes / 1048576).toFixed(1) + ' MB'
+              : Math.ceil(f.bytes / 1024) + ' KB') +
+            '</b></a>',
+        )
+        .join('') +
+      '<div class="controls">' +
+      (p.folder && movie ? button('Show in folder', 'folder:' + p.slug, 'folder') : '') +
+      button(
+        p.stage === 'exported' ? 'Copy version prompt' : 'Copy resume prompt',
+        'prompt:' + p.slug,
+        'copy',
+        'accent',
+      ) +
+      '</div></div></div>',
+    !!movie,
+  );
+}
+function input(label, key, value = '', type = 'text', attrs = '') {
+  return (
+    '<label>' +
+    label +
+    '<input name="' +
+    key +
+    '" type="' +
+    type +
+    '" value="' +
+    esc(value) +
+    '" ' +
+    attrs +
+    '></label>'
+  );
+}
+function select(label, key, value, options) {
+  return (
+    '<label>' +
+    label +
+    '<select name="' +
+    key +
+    '">' +
+    options
+      .map((x) => {
+        let [val, name] = Array.isArray(x) ? x : [x, x];
+        return (
+          '<option value="' +
+          esc(val) +
+          '" ' +
+          (String(value) === String(val) ? 'selected' : '') +
+          '>' +
+          esc(name) +
+          '</option>'
+        );
+      })
+      .join('') +
+    '</select></label>'
+  );
+}
+function toggle(label, key, value) {
+  return (
+    '<label class="switch"><input type="checkbox" name="' +
+    key +
+    '" ' +
+    (value ? 'checked' : '') +
+    '><span></span>' +
+    esc(label) +
+    '</label>'
+  );
+}
+const card = (title, body, desc = '') =>
+  '<section class="card"><h2>' +
+  title +
+  '</h2>' +
+  (desc ? '<p>' + esc(desc) + '</p>' : '') +
+  '<div class="fields">' +
+  body +
+  '</div></section>';
+const submit = (label) => '<button class="accent" type="submit">' + i('check', 16) + label + '</button>';
+const saveBar = () =>
+  '<div class="controls">' + button('Discard', 'discard') + submit('Save changes') + '</div>';
+const form = (body) => '<form id="settings">' + body + saveBar() + '</form>';
+const upload = (title, key, accept) =>
+  '<label>' + title + '<input type="file" data-target="' + key + '" accept="' + accept + '"></label>';
+function style() {
+  return (
+    head('Visual style', 'Set the look of your next video.') +
+    form(
+      card(
+        'Art direction',
+        '<div class="swatches">' +
+          styles
+            .map(
+              (v, n) =>
+                '<button class="swatch ' +
+                (styleName() === v ? 'selected' : '') +
+                '" type="button" data-do="preset:' +
+                n +
+                '"><span class="pattern p' +
+                n +
+                '"></span>' +
+                esc(v) +
+                '</button>',
+            )
+            .join('') +
+          '</div>' +
+          input('Style or custom direction', 'style', styleName(), 'text', 'required') +
+          input('Renderer', 'renderer', s.renderer, 'text', 'required') +
+          input('Color palette', 'palette', s.palette, 'text', 'placeholder="Midnight blue, amber, ivory"') +
+          input('Brand', 'brand', s.brand),
+      ) +
+        card(
+          'Brand assets',
+          input('Font path', 'font', s.font) +
+            upload('Upload font', 'font', '.ttf,.otf') +
+            input('Watermark path', 'watermark', s.watermark) +
+            upload('Upload watermark', 'watermark', 'image/png') +
+            input('Closing call to action', 'cta', s.cta),
+          'Files stay in this studio. Uploads are stored locally when you save.',
+        ),
+    )
+  );
+}
+const status = (name, val) => '<div class="stat"><span>' + esc(name) + '</span><b>' + esc(val) + '</b></div>';
+function settings() {
+  const h = data.health;
+  return (
+    head('Settings', 'Defaults apply to new projects. Existing projects keep their original settings.') +
+    form(
+      card(
+        'Video defaults',
+        input('Video language', 'language', s.language, 'text', 'required list="langs"') +
+          '<datalist id="langs"><option>BM Malaysia</option><option>English</option><option>Bahasa Indonesia</option><option>Spanish</option></datalist>' +
+          input('Platform', 'platform', s.platform, 'text', 'required list="platforms"') +
+          '<datalist id="platforms"><option>TikTok 9:16</option><option>YouTube 16:9</option><option>Reels 9:16</option><option>Shorts 9:16</option></datalist>' +
+          input('Width in pixels', 'width', s.width, 'number', 'step=2 min=64 required') +
+          input('Height in pixels', 'height', s.height, 'number', 'step=2 min=64 required') +
+          input('Frame rate', 'fps', s.fps, 'number', 'min=1 max=120 required') +
+          input(
+            'Duration in seconds',
+            'duration',
+            s.duration === 'best' ? '' : s.duration,
+            'number',
+            'min=1 placeholder="Auto"',
+          ),
+      ) +
+        card(
+          'Production',
+          select('Review mode', 'mode', s.mode, [
+            ['ask', 'Ask every time'],
+            ['approval', 'Approval'],
+            ['persistence', 'Persistence'],
+          ]) +
+            input(
+              'Credit limit per video',
+              'creditLimit',
+              s.creditLimit,
+              'number',
+              'min=0 placeholder="No limit set"',
+            ),
+          'Approval pauses for script and storyboard review. Persistence continues through export within your permissions.',
+        ) +
+        card(
+          'Exports',
+          input('Output folder inside the root', 'output', s.output, 'text', 'required') +
+            select('Subtitles', 'subtitle', s.subtitle, [
+              ['burn', 'Burn into video'],
+              ['sidecar', 'Separate SRT'],
+              ['off', 'Off'],
+            ]) +
+            ['saveSrt', 'saveWav', 'saveCover', 'saveCaption']
+              .map((k, j) =>
+                toggle(['Save subtitles', 'Save narration', 'Save cover image', 'Save caption'][j], k, s[k]),
+              )
+              .join(''),
+        ),
+    ) +
+    card(
+      'Local studio',
+      '<div class="full">' +
+        status('Root folder', data.root) +
+        status('Folders', data.missing.length ? data.missing.join(', ') + ' missing' : 'All present') +
+        status(
+          'Render check',
+          h.render.ok ? 'Passed · ' + h.render.ffmpeg.split(' Copyright')[0] : 'Runtime required',
+        ) +
+        status('Python', h.render.python || 'Unavailable') +
+        status('SQLite', h.sqlite) +
+        status('Node.js', h.node) +
+        status('Git', h.git || 'Unavailable') +
+        '<div class="controls">' +
+        button('Switch studio', 'switch', 'folder') +
+        button('Copy root', 'root', 'copy') +
+        button('Repair folders', 'repair', 'folder') +
+        button('Back up database', 'backup', 'download') +
+        button('Stop dashboard', 'stop', 'close') +
+        (!h.render.ok ? button('Install runtime', 'runtime', 'plus') : '') +
+        '</div></div>',
+      'Each studio uses a separate folder and database. Open that same folder in Codex to create videos.',
+    )
+  );
+}
+function voice() {
+  const saved = data.voices.find((v) => v.id === s.voice?.voice_id);
+  return (
+    head('Voice & audio', 'Choose the narrator and sound for new videos.') +
+    form(
+      card(
+        'ElevenLabs',
+        '<div class="full">' +
+          status('Current voice', s.voice?.name || 'Not selected') +
+          status(
+            'Last verified',
+            saved?.verified
+              ? new Date(saved.verified).toLocaleString('en-GB') + ' · ' + saved.via.toUpperCase()
+              : 'Unverified',
+          ) +
+          '<div class="controls">' +
+          button('Find voices', 'voices', 'search') +
+          (s.voice
+            ? button('Verify saved voice', 'verify', 'refresh') +
+              (data.health.apiKeyPresent ? button('Check via API', 'api', 'refresh') : '')
+            : '') +
+          '</div></div>' +
+          select('Saved voices', 'saved', s.voice?.voice_id || '', [
+            ['', 'Manual selection'],
+            ...data.voices.map((v) => [v.id, v.name]),
+          ]) +
+          input('Voice name', 'name', s.voice?.name) +
+          input('Voice ID', 'voice_id', s.voice?.voice_id) +
+          input('Model ID', 'model', s.model, 'text', 'placeholder="Provider default"'),
+        'Voice lookup uses your ElevenLabs connection in Codex. Verification checks access without generating audio.',
+      ) +
+        card(
+          'Sound direction',
+          input('Narration tone', 'tone', s.tone === 'Santai' ? 'Casual' : s.tone, 'text', 'required') +
+            '<div></div>' +
+            toggle('Background music', 'music', s.music) +
+            toggle('Sound effects', 'sfx', s.sfx),
+        ),
+    )
+  );
+}
+function characters() {
+  return (
+    head(
+      'Characters',
+      'Save reusable cast profiles and reference images.',
+      button('New character', 'actor:', 'plus', 'accent'),
+    ) +
+    (data.actors.length
+      ? '<div class="grid profiles">' +
+        data.actors
+          .map(
+            (a) =>
+              '<section class="card actor">' +
+              (a.portrait
+                ? '<img alt="" src="' + esc(a.portrait) + '">'
+                : '<div class="avatar">' + esc(a.name[0]) + '</div>') +
+              '<small>Version ' +
+              esc(a.version) +
+              (a.id === s.character ? ' · Default' : '') +
+              '</small><h2>' +
+              esc(a.name) +
+              '</h2><p>' +
+              esc(a.appearance) +
+              '</p><div class="controls">' +
+              button('Edit', 'actor:' + a.id, 'edit') +
+              button(a.id === s.character ? 'Remove default' : 'Set default', 'default:' + a.id) +
+              '</div></section>',
+          )
+          .join('') +
+        '</div>'
+      : empty(
+          'Your cast starts here',
+          'Create a character to keep the same look across videos.',
+          button('Create character', 'actor:', 'plus'),
+        ))
+  );
+}
+function actor(id, version) {
+  const record = data.actors.find((a) => a.id === id);
+  const a = record?.versions.find((v) => v.version === version) || record || {};
+  modal(
+    id ? 'Edit character' : 'New character',
+    '<form id="actor" data-id="' +
+      esc(id) +
+      '"><div class="fields">' +
+      input('Name', 'name', a.name, 'text', 'required') +
+      (record
+        ? select(
+            'Load version',
+            'version',
+            a.version,
+            record.versions.map((v) => [v.version, 'Version ' + v.version]),
+          )
+        : '<div></div>') +
+      ['appearance', 'outfit', 'personality', 'movement', 'palette', 'notes']
+        .map((k) => input(k[0].toUpperCase() + k.slice(1), k, a[k]))
+        .join('') +
+      upload('Reference image', 'reference', 'image/png,image/jpeg,image/webp') +
+      toggle('Use as default', 'makeDefault', id === s.character) +
+      '</div><p>Include an appearance or an image. ' +
+      (record ? 'Saving creates a new version.' : '') +
+      '</p><div class="controls">' +
+      submit('Save character') +
+      '</div></form>',
+  );
+}
+function memory() {
+  const items = data[tab],
+    idea = tab === 'ideas';
+  return (
+    head(
+      'Memory',
+      'Preferences and ideas are private to this studio.',
+      button('Export JSON', 'export', 'download'),
+    ) +
+    '<div class="row tools"><div class="tabs">' +
+    button('Preferences · ' + data.preferences.length, 'tab:preferences', '', idea ? '' : 'picked') +
+    button('Saved ideas · ' + data.ideas.length, 'tab:ideas', '', idea ? 'picked' : '') +
+    '</div>' +
+    button(idea ? 'Add idea' : 'Add preference', 'note:', 'plus', 'accent') +
+    '</div>' +
+    (items.length
+      ? items
+          .map(
+            (x) =>
+              '<div class="result"><div><strong>' +
+              esc(x.text || x.topic) +
+              '</strong><span>' +
+              esc(x.angle || x.hook || date(x.updated)) +
+              '</span></div>' +
+              tiny('Edit', 'note:' + x.id, 'edit') +
+              tiny('Forget', 'forget:' + x.id, 'trash') +
+              '</div>',
+          )
+          .join('') +
+        '<div class="controls">' +
+        button('Reset ' + tab, 'reset', 'trash') +
+        '</div>'
+      : empty(
+          idea ? 'No saved ideas' : 'No saved preferences',
+          idea
+            ? 'Keep topics and opening lines here for your next video.'
+            : 'Add a direction you want Codex to remember across projects.',
+        ))
+  );
+}
+function note(id) {
+  const n = data[tab].find((x) => x.id === id) || {};
+  modal(
+    tab === 'ideas' ? 'Video idea' : 'Preference',
+    '<form id="note" data-id="' +
+      esc(id) +
+      '">' +
+      (tab === 'ideas'
+        ? '<div class="fields">' +
+          input('Topic', 'topic', n.topic, 'text', 'required') +
+          input('Angle', 'angle', n.angle) +
+          input('Hook', 'hook', n.hook) +
+          input('Visual', 'visual', n.visual) +
+          input('Source', 'source', n.source) +
+          input('Source date', 'date', n.date) +
+          input('Why this topic', 'reason', n.reason) +
+          input('Seconds', 'seconds', n.seconds, 'number', 'min=1') +
+          '</div>'
+        : input(
+            'What should Codex remember?',
+            'text',
+            n.text,
+            'text',
+            'required placeholder="Start with a question and skip greetings."',
+          )) +
+      '<div class="controls">' +
+      submit('Save') +
+      '</div></form>',
+  );
+}
+async function load() {
+  data = await api();
+  s = data.settings;
+  if (dialog.open) {
+    document.body.appendChild($('#toast'));
+    dialog.close();
+  }
+  render();
+}
+function render() {
+  page = route();
+  document.title = pages[page] + ' · AI Video Generator';
+  if (data.setupRequired) {
+    document.body.classList.add('setup');
+    $('main').innerHTML = empty(
+      'Set up your studio',
+      'Create missing folders and a local SQLite database in ' + data.root,
+      button('Set up this folder', 'repair', 'folder', 'accent') + button('Select another folder', 'switch'),
+    );
+    return;
+  }
+  document.body.classList.remove('setup', 'opened');
+  frame();
+  $('main').innerHTML = { overview, history, style, settings, voice, characters, memory }[page]();
+  if (page === 'history') applyFilter();
+  if ($('canvas')) wave($('canvas'));
+}
+function search() {
+  modal(
+    'Search projects',
+    '<input type="search" placeholder="Search by title" aria-label="Search by title" id="query"><div id="results"></div>',
+  );
+  $('#query').focus();
+  $('#query').oninput = () => {
+    $('#results').innerHTML =
+      data.projects
+        .filter((p) => p.topic.toLowerCase().includes($('#query').value.toLowerCase()))
+        .map(result)
+        .join('') || '<p>No matches</p>';
+  };
+  $('#query').oninput();
+}
+async function copy(text) {
+  await navigator.clipboard.writeText(text);
+  toast('Copied to clipboard');
+}
+function setVoice(v) {
+  for (const k of ['name', 'voice_id']) $('#settings').elements[k].value = v?.[k] || '';
+}
+function confirmAction(title, body, op) {
+  modal(
+    title,
+    '<p>' +
+      esc(body) +
+      '</p><div class="controls">' +
+      button('Cancel', 'close') +
+      button('Confirm', op, '', 'danger') +
+      '</div>',
+  );
+}
+function patch(changes) {
+  return api({ action: 'settings', patch: changes, revision: data.revision });
+}
+async function act(action) {
+  const [op, id] = action.split(':');
+  const p = data.projects?.find((p) => p.slug === id);
+  let success = 'Saved';
+  switch (op) {
+    case 'go':
+      location.hash = id;
+      return;
+    case 'toggle':
+      document.body.classList.toggle(matchMedia('(max-width: 860px)').matches ? 'opened' : 'collapsed');
+      return;
+    case 'close':
+      dialog.close();
+      return;
+    case 'help':
+      modal(
+        'Create in Codex chat',
+        '<p>Use the dashboard to manage your studio. Open the studio folder in Codex and paste a prompt to start or resume production.</p>' +
+          [
+            '$buat-video',
+            '$buat-video Find topics trending in Malaysia this week',
+            '$buat-video Why do stars twinkle? 30 seconds, Approval',
+            '$buat-video Resume my latest project',
+          ]
+            .map(
+              (v, n) =>
+                '<button class="result" data-do="example:' +
+                n +
+                '"><div>' +
+                esc(v) +
+                '</div>' +
+                i('copy', 16) +
+                '</button>',
+            )
+            .join(''),
+      );
+      return;
+    case 'example':
+      return copy($$('dialog .result')[id].textContent);
+    case 'search':
+      return search();
+    case 'refresh':
+      await api({ action: 'check' });
+      success = 'Studio refreshed';
+      break;
+    case 'discard':
+      return load();
+    case 'repair':
+      await api({ action: 'setup' });
+      success = 'Studio folders ready';
+      break;
+    case 'runtime':
+      toast('Installing Python dependencies…');
+      await api({ action: 'runtime' });
+      success = 'Runtime installed';
+      break;
+    case 'stop':
+      return confirmAction(
+        'Stop this dashboard?',
+        'Other tabs connected to this studio will disconnect. Saved files and settings will stay on this computer.',
+        'stopNow',
+      );
+    case 'stopNow':
+      await api({ action: 'stop' });
+      dialog.close();
+      document.body.classList.add('setup');
+      $('main').innerHTML = empty(
+        'Dashboard stopped',
+        'Use $buat-video dashboard in Codex to open it again.',
+      );
+      return;
+    case 'switch':
+      return modal(
+        'Switch studio',
+        '<form id="switch">' +
+          input('Absolute folder path', 'root', '', 'text', 'required') +
+          '<p>Open only trusted folders. The studio can run local Python tools. A new folder will ask for setup. Use the same folder in Codex.</p><div class="controls">' +
+          submit('Open trusted folder') +
+          '</div></form>',
+      );
+    case 'root':
+      return copy(data.root);
+    case 'backup':
+    case 'export': {
+      const d = await api({ action: op });
+      modal('Saved locally', '<p>' + esc(data.root + '/' + (d.backup || d.file)) + '</p>');
+      return;
+    }
+    case 'folder':
+    case 'reveal':
+      await api({ action: 'reveal', folder: p?.folder });
+      return;
+    case 'project':
+      return detail(p);
+    case 'prompt':
+      return copy('$buat-video ' + (p.stage === 'exported' ? 'Make a new version of ' : 'Resume ') + p.slug);
+    case 'filter':
+      filter = id;
+      $$('.tabs button').forEach((el) => el.classList.toggle('picked', el.dataset.do === action));
+      return applyFilter();
+    case 'preset':
+      $('input[name=style]').value = styles[id];
+      $$('.swatch').forEach((el, j) => el.classList.toggle('selected', j === Number(id)));
+      return;
+    case 'tab':
+      tab = id;
+      return render();
+    case 'note':
+      return note(id);
+    case 'forget':
+      return confirmAction(
+        'Forget this item?',
+        data[tab].find((v) => v.id === id).text || data[tab].find((v) => v.id === id).topic,
+        'remove:' + id,
+      );
+    case 'reset':
+      return confirmAction(
+        'Reset ' + tab + '?',
+        'Back up the database and remove all ' + data[tab].length + ' items in this category.',
+        'remove:',
+      );
+    case 'remove':
+      await api({ action: 'memory', op: id ? 'forget' : 'reset', table: tab, id, confirm: tab });
+      success = 'Memory updated';
+      break;
+    case 'actor':
+      return actor(id);
+    case 'default':
+      await patch({ character: s.character === id ? null : id });
+      break;
+    case 'verify':
+    case 'api': {
+      toast('Checking ElevenLabs access…');
+      const res = await api({ action: 'verify', api: op === 'api' });
+      toast('Verified ' + voiceName(s.voice.name));
+      data.voices = (await api()).voices;
+      const stat = $('.stat:nth-child(2) b');
+      if (stat)
+        stat.textContent =
+          new Date(res.at || Date.now()).toLocaleString('en-GB') + ' · ' + (op === 'api' ? 'API' : 'MCP');
+      return;
+    }
+    case 'voices':
+      modal(
+        'Find an ElevenLabs voice',
+        '<form id="lookup"><div class="row"><input aria-label="Voice name or style" name="term" required placeholder="Search by name or style">' +
+          submit('Search') +
+          '</div></form><div id="matches"></div>',
+      );
+      return;
+    case 'pick':
+      setVoice(searchResults[id]);
+      $('#settings').elements.saved.value = '';
+      dialog.close();
+      return;
+    default:
+      return;
+  }
+  await load();
+  toast(success);
+}
+async function uploadFile(el) {
+  const f = el.files[0];
+  if (!f) return;
+  if (f.size > 8 * 1024 * 1024) throw Error('Select a file up to 8 MB.');
+  const data = await new Promise((ok, no) => {
+    const reader = new FileReader();
+    reader.onload = () => ok(reader.result.split(',')[1]);
+    reader.onerror = no;
+    reader.readAsDataURL(f);
+  });
+  return (await api({ action: 'upload', ext: f.name.slice(f.name.lastIndexOf('.')), data })).file;
+}
+async function send(form) {
+  const v = Object.fromEntries([...new FormData(form)].map(([k, x]) => [k, x.trim()]));
+  for (const box of form.querySelectorAll('[type=checkbox]')) v[box.name] = box.checked;
+  const id = form.dataset.id;
+  if (form.id === 'switch') {
+    const next = await api({ action: 'switch', trusted: true, root: v.root });
+    location.href = next.url;
+    return;
+  }
+  if (form.id === 'lookup') {
+    $('#matches').textContent = 'Searching ElevenLabs…';
+    searchResults = await api({ action: 'search', search: v.term });
+    if ($('#matches'))
+      $('#matches').innerHTML =
+        searchResults
+          .map(
+            (x, j) =>
+              '<button class="result" data-do="pick:' +
+              j +
+              '"><div>' +
+              esc(x.name) +
+              '<span>' +
+              esc(x.voice_id) +
+              '</span></div>' +
+              i('plus') +
+              '</button>',
+          )
+          .join('') || '<p>No matches</p>';
+    return;
+  }
+  if (form.id === 'note')
+    await api({
+      action: 'memory',
+      op: 'save',
+      id,
+      table: tab,
+      value: Object.fromEntries(Object.entries(v).filter(([, x]) => x !== '')),
+    });
+  if (form.id === 'actor') {
+    const a = data.actors.find((a) => a.id === id)?.versions.find((x) => x.version === Number(v.version));
+    const file = await uploadFile(form.querySelector('[type=file]'));
+    if (!file && !a?.references.length && !v.appearance) throw Error('Add a description or reference image.');
+    await api({
+      action: 'actor',
+      actor: { ...v, id: id || undefined, references: file ? [file] : a?.references || [] },
+    });
+    if (!v.makeDefault && s.character === id) await patch({ character: null });
+  }
+  if (form.id === 'settings') {
+    if (page === 'settings') {
+      for (const k of ['width', 'height', 'fps']) v[k] = Number(v[k]);
+      v.duration = v.duration ? Number(v.duration) : 'best';
+      v.creditLimit = v.creditLimit ? Number(v.creditLimit) : null;
+      if (v.subtitle === 'sidecar') v.saveSrt = true;
+      if (v.subtitle === 'off') v.saveSrt = false;
+    }
+    if (page === 'voice') {
+      if (!!v.name !== !!v.voice_id) throw Error('Enter both a name and voice ID.');
+      v.voice = v.name ? { name: v.name, voice_id: v.voice_id } : null;
+      delete v.name;
+      delete v.voice_id;
+      delete v.saved;
+      v.model = v.model || null;
+      if (s.tone === 'Santai' && v.tone === 'Casual') delete v.tone;
+    }
+    if (page === 'style') {
+      if (s.style === 'Animasi penerangan' && v.style === styles[0]) delete v.style;
+      for (const el of form.querySelectorAll('[type=file]'))
+        if (el.files.length) v[el.dataset.target] = await uploadFile(el);
+    }
+    await patch(v);
+  }
+  await load();
+  toast('Changes saved');
+}
+async function perform(work) {
+  if (busy) return;
+  busy = true;
+  document.body.setAttribute('aria-busy', 'true');
+  try {
+    await work();
+  } catch (err) {
+    if ($('#matches')) $('#matches').textContent = 'Check your ElevenLabs MCP connection in Codex.';
+    toast(err.message, true);
+  } finally {
+    busy = false;
+    document.body.removeAttribute('aria-busy');
+    if (data && page !== route()) render();
+  }
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-do]');
+  if (el) {
+    if (['toggle', 'close'].includes(el.dataset.do)) act(el.dataset.do);
+    else perform(() => act(el.dataset.do));
+  }
+  if (e.target.closest('aside a')) document.body.classList.remove('opened');
+});
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  perform(() => send(e.target));
+});
+document.addEventListener('change', (e) => {
+  if (e.target.name === 'version') actor($('#actor').dataset.id, Number(e.target.value));
+  if (e.target.name === 'saved') {
+    const a = data.voices.find((x) => x.id === e.target.value);
+    setVoice(a ? { name: a.name, voice_id: a.id } : null);
+  }
+  if (e.target.name === 'saveSrt' && e.target.checked && $('#settings').elements.subtitle.value === 'off')
+    $('#settings').elements.subtitle.value = 'sidecar';
+  if (
+    e.target.name === 'saveSrt' &&
+    !e.target.checked &&
+    $('#settings').elements.subtitle.value === 'sidecar'
+  )
+    $('#settings').elements.subtitle.value = 'off';
+  if (e.target.name === 'subtitle') $('#settings').elements.saveSrt.checked = e.target.value !== 'off';
+  if (e.target.name === 'platform') {
+    const landscape = e.target.value.includes('16:9');
+    if (landscape || e.target.value.includes('9:16')) {
+      const f = $('#settings').elements;
+      const dims = [+f.width.value, +f.height.value].sort((a, b) => a - b);
+      [f.width.value, f.height.value] = landscape ? dims.reverse() : dims;
+    }
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') document.body.classList.remove('opened');
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !data?.setupRequired) {
+    e.preventDefault();
+    search();
+  }
+});
+dialog.addEventListener('close', () => {
+  if (!dialog.open) {
+    document.body.appendChild($('#toast'));
+    dialog.innerHTML = '';
+  }
+});
+window.addEventListener('hashchange', () => {
+  if (dialog.open) {
+    document.body.appendChild($('#toast'));
+    dialog.close();
+  }
+  window.scrollTo(0, 0);
+  perform(load);
+});
+load().catch((e) => {
+  $('main').textContent = 'Studio unavailable. ' + e.message;
+});

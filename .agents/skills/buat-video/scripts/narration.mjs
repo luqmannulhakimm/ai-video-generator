@@ -7,7 +7,7 @@ import { render } from './runtime.mjs';
 const endpoint = 'https://api.elevenlabs.io/v1/';
 async function api(resource, body) {
   const key = process.env.ELEVENLABS_API_KEY;
-  check(key, 'Gunakan MCP atau tetapkan ELEVENLABS_API_KEY secara tempatan.');
+  check(key, 'Use MCP or set ELEVENLABS_API_KEY locally.');
   const response = await fetch(endpoint + resource, {
     method: body ? 'POST' : 'GET',
     redirect: 'error',
@@ -15,15 +15,15 @@ async function api(resource, body) {
     headers: { 'xi-api-key': key, 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
   });
-  check(response.ok, 'ElevenLabs HTTP ' + response.status + '. Semak sambungan, izin dan kuota.');
+  check(response.ok, 'ElevenLabs HTTP ' + response.status + '. Check connection, permissions and quota.');
   return response.json();
 }
 
 export async function verifyAPI(store, value) {
   const id = voice(value).voice_id;
-  check(!id.startsWith('local_'), 'Rakaman tempatan tidak menggunakan ElevenLabs.');
+  check(!id.startsWith('local_'), 'Local recordings do not use ElevenLabs.');
   const data = voice(await api('voices/' + encodeURIComponent(id)));
-  check(id === data.voice_id, 'ID suara berbeza.');
+  check(id === data.voice_id, 'Voice ID mismatch.');
   store.recordVoice(data, 'api');
   return data;
 }
@@ -33,27 +33,27 @@ export function recordingKey(config, script) {
 
 export function begin(ctx, estimate) {
   const { w, store, slug, config, id, script } = ctx;
-  check(!config.voice.voice_id.startsWith('local_'), 'Pilih rakaman tempatan dengan attach.');
+  check(!config.voice.voice_id.startsWith('local_'), 'Use attach to select a local recording.');
   const access = store.get('SELECT * FROM voices WHERE id=?', config.voice.voice_id);
   check(
     access?.verified && Date.now() - Date.parse(access.verified) < 3600000,
-    'Sahkan suara melalui ElevenLabs sebelum menggunakan kredit.',
+    'Verify the ElevenLabs voice before using credits.',
   );
   check(
     estimate == null || (Number.isSafeInteger(estimate) && estimate > 0),
-    'Masukkan anggaran kredit positif.',
+    'Provide a positive credit estimate.',
   );
   check(
     ctx.frames.every((count) => count > 0),
-    'Babak terlalu singkat. Semak fps dan masa.',
+    'Scene too short. Check frame rate and timing.',
   );
   render(w, 'probe');
   return store.transaction(() => {
     const existing = store.get("SELECT state FROM recordings WHERE slug=? AND state='pending'", slug);
-    check(!existing, 'Ada permintaan belum pasti. Semak sejarah ElevenLabs sebelum cuba semula.');
+    check(!existing, 'Pending request. Check ElevenLabs history before retrying.');
     check(
       !store.get('SELECT id FROM recordings WHERE slug=? AND id=?', slug, id),
-      'Audio sudah direkod. Guna rakaman sedia ada.',
+      'Reuse the recorded audio.',
     );
     const limit = [config.creditLimit, store.settings().creditLimit].filter((x) => x != null);
     if (limit.length) {
@@ -63,7 +63,7 @@ export function begin(ctx, estimate) {
       );
       check(
         estimate != null && !usage.unknown && (usage.total ?? 0) + estimate <= Math.min(...limit),
-        'Anggaran kredit tiada atau melebihi had projek.',
+        'Missing estimate or project credit limit exceeded.',
       );
     }
     store.run(
@@ -91,28 +91,27 @@ export function begin(ctx, estimate) {
 export function attach(ctx, file, record, alignment = null) {
   const { w, store, slug, config, id, mediaDir } = ctx;
   const used = voice(record.voice);
-  check(used.voice_id === config.voice.voice_id, 'ID narasi berbeza daripada pilihan projek.');
+  check(used.voice_id === config.voice.voice_id, 'Narrator ID differs from the selected voice.');
   const ext = extname(file).toLowerCase();
-  check(['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg'].includes(ext), 'Format audio tidak disokong.');
+  check(['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg'].includes(ext), 'Unsupported audio format.');
   const target = mediaDir + '/original-' + id + ext,
     temp = mediaDir + '/incoming-' + randomUUID() + ext;
   const source = w.path(file);
-  check(fs.statSync(source).isFile(), 'Fail audio tiada.');
+  check(fs.statSync(source).isFile(), 'Missing audio file.');
   const row = store.get('SELECT * FROM recordings WHERE slug=? AND id=?', slug, id);
   if (row?.state === 'ready') {
-    check(row.digest === checksum(source), 'Audio wujud dengan kandungan berbeza. Gunakan versi baharu.');
-    if (w.has(row.file) && checksum(w.path(row.file)) === row.digest)
-      return { reused: true, file: row.file };
+    check(row.digest === checksum(source), 'Different audio already exists. Create a new version.');
+    if (w.has(row.file) && checksum(w.path(row.file)) === row.digest) return { reused: true, file: row.file };
   }
   check(
     record.existing === true || row?.state === 'pending' || row?.state === 'ready',
-    'Gunakan voice-begin sebelum penjanaan baharu.',
+    'Run voice-begin before generating new speech.',
   );
   try {
     const info = render(w, 'record', { source, destination: w.path(temp) });
     const digest = checksum(w.path(temp));
     if (w.has(target))
-      check(checksum(w.path(target)) === digest, 'Rakaman asal berbeza. Semak fail dahulu.');
+      check(checksum(w.path(target)) === digest, 'Original recording differs. Check the file first.');
     else fs.renameSync(w.path(temp), w.path(target));
     if (alignment) w.write(target + '.json', alignment);
     store.run(
@@ -138,20 +137,15 @@ export async function generate(ctx, estimate) {
   if (recorded?.state === 'ready') {
     check(
       w.has(recorded.file) && checksum(w.path(recorded.file)) === recorded.digest,
-      'Pulihkan audio asal dahulu.',
+      'Restore the original audio first.',
     );
     return { reused: true, file: recorded.file };
   }
   const file = mediaDir + '/elevenlabs-' + id + '.mp3';
   if (recorded?.state === 'pending' && w.has(file)) {
-    return attach(
-      ctx,
-      file,
-      { voice: config.voice },
-      w.has(file + '.json') ? w.json(file + '.json') : null,
-    );
+    return attach(ctx, file, { voice: config.voice }, w.has(file + '.json') ? w.json(file + '.json') : null);
   }
-  check(!recorded, 'Permintaan lama belum disahkan. Semak sejarah akaun.');
+  check(!recorded, 'Previous request pending. Check account history.');
   const selected = await verifyAPI(store, config.voice);
   begin(ctx, estimate);
   try {
@@ -159,11 +153,11 @@ export async function generate(ctx, estimate) {
       'text-to-speech/' + encodeURIComponent(selected.voice_id) + '/with-timestamps',
       { text: script, ...(config.model ? { model_id: config.model } : {}) },
     );
-    check(response.audio_base64, 'Tiada audio daripada ElevenLabs.');
+    check(response.audio_base64, 'ElevenLabs returned no audio.');
     if (response.alignment) w.write(file + '.json', response.alignment);
     w.write(file, Buffer.from(response.audio_base64, 'base64'));
     return attach(ctx, file, { voice: selected }, response.alignment);
   } catch (error) {
-    throw Error(error.message + ' Permintaan disimpan. Semak rakaman dan caj sebelum mencuba lagi.');
+    throw Error(error.message + ' Request saved. Check recordings and charges before retrying.');
   }
 }
