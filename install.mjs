@@ -16,6 +16,7 @@ const dest = resolve(
 const manifest = [
   'SKILL.md',
   'scripts/dashboard.mjs',
+  'scripts/gui.mjs',
   ...['index.html', 'app.js', 'icons.js', 'wave.js', 'style.css'].map((name) => 'dashboard/' + name),
   'agents/openai.yaml',
   ...['setup', 'ideas', 'memory', 'production'].map((name) => 'references/' + name + '.md'),

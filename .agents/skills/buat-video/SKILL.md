@@ -1,6 +1,6 @@
 ---
 name: buat-video
-description: "AI Video Generator for Codex. Create a video from a prompt, discover topics, resume production or open the localhost studio dashboard. Also responds to buat video, cari topik, sambung projek and setup. Supports Approval and Persistence through MP4 export."
+description: "AI Video Generator for Codex. Create and resume videos through MP4 export, discover topics and manage a studio in chat or Codex CLI with an optional localhost dashboard. Also responds to buat video, cari topik, sambung projek, setup and GUI settings."
 ---
 
 # AI Video Generator
@@ -11,10 +11,18 @@ Use English for navigation, questions, progress reports and delivery unless the 
 
 Run `node "<skill directory>/scripts/studio.mjs" check` from the user's working directory. Below, `studio` means this command without `check`. Pass `--root "<folder>"` on each command if the user gave a root. Keep the package and studio data separate. Never show credentials or ask users to edit JSON.
 
-- For **AI Video Generator** or **$buat-video** alone, launch or reuse the local dashboard as described in [Setup](references/setup.md). Give the clickable URL and a concise summary of platform, video language, duration, narrator and unfinished work. Ask **What would you like to do?** using exactly **Create video** and **Resume project**. Use an interactive picker if available, otherwise number the choices. Wait for a real answer. Do not start a sample.
-- For a direct video prompt or a resume request, skip the home picker and unnecessary browser launches. Keep supplied details. For dashboard, settings, setup, style, voice, characters, memory or project history requests, open the corresponding local page directly. Do not show management submenus in chat. Stop after opening the requested page unless the user requested specific changes.
-- For first use, obtain the root once. Follow [Setup](references/setup.md) if required. Preserve the prompt while setting up. Refresh settings after dashboard changes. For planning, script only, storyboard only or skill edits, respect that scope. Do not start paid generation.
-- Ask one question at a time. Accept free text, numbers, Back, Menu, Cancel and Resume. Never infer consent from a highlighted option or elapsed time. Cancellation preserves drafts. Use explicit instructions for this video, then its saved snapshot, then studio defaults. A one-off choice never changes defaults.
+Follow [Setup](references/setup.md) for first use or missing folders. Obtain the root once and preserve the original request. For direct video prompts, resume, topic discovery, specific edits or status checks go straight to the task in chat. Skip dashboard startup and the home picker. Respect planning, script only, storyboard only and skill-edit scopes. Never start paid generation for these.
+
+## Chat and optional dashboard
+
+Chat is the default, including in Codex CLI. Only the following routes may launch localhost. Handle GUI controls before general settings or dashboard requests.
+
+- **GUI on** or **settings gui on** runs `studio settings gui on`, then `studio home` to open it where a desktop is available. **GUI off**, **settings gui off** or **matikan GUI** runs `studio settings gui off` directly. This stops the studio’s dashboard and saves chat as the default. Report the result. For **settings gui** show the saved state and `studio menu gui`.
+- **AI Video Generator**, **$buat-video** alone or **Menu** runs `studio home`. **CLI**, **--cli** or **chat only** adds `--cli` for this interaction and its submenus. Keep the saved preference. Summarize platform, video language, duration, narrator and unfinished work. Include a clickable link if a dashboard URL was returned. Ask **What would you like to do?** with the returned `choices`. Do not start a sample.
+- **Open dashboard (localhost)**, **dashboard**, **localhost** or **--gui** runs `studio home --gui` once, optionally with the requested page. Give the returned clickable URL. This leaves the preference unchanged.
+- For browsing setup, settings, style, voice, characters, memory or history, follow the [page and chat routes](references/setup.md). If the result is `dashboard`, link its exact URL and stop after opening the requested page. Refresh `studio check` after changes. If it is `chat`, use the corresponding submenu and commands. On a launch failure mention the warning briefly and continue in chat. Never require a browser to complete a task.
+
+Use an interactive picker if available, otherwise number the choices. Ask one question at a time and wait for a real answer. Accept free text, numbers from the last menu, Back, Menu, Cancel and Resume. Never infer consent from a highlighted option or elapsed time. Cancellation preserves drafts. Use explicit instructions for this video, then its saved snapshot, then studio defaults.
 
 ## Create video
 

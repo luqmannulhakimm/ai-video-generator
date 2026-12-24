@@ -5,6 +5,7 @@ import { validate } from './store.mjs';
 export function start(w, store, input) {
   const { topic, angle, seconds, duration, ...overrides } = input;
   const title = field(topic, 'topic');
+  check(!Object.hasOwn(overrides, 'gui'), 'Use settings gui on or off for this studio.');
   const config = validate({ ...store.settings(), ...overrides }, w);
   check(config.mode !== 'ask', 'Choose approval or persistence.');
   check(config.voice, 'Select a voice first.');

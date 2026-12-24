@@ -438,22 +438,27 @@ function settings() {
     head('Settings', 'Defaults apply to new projects. Existing projects keep their original settings.') +
     form(
       card(
-        'Video defaults',
-        input('Video language', 'language', s.language, 'text', 'required list="langs"') +
-          '<datalist id="langs"><option>BM Malaysia</option><option>English</option><option>Bahasa Indonesia</option><option>Spanish</option></datalist>' +
-          input('Platform', 'platform', s.platform, 'text', 'required list="platforms"') +
-          '<datalist id="platforms"><option>TikTok 9:16</option><option>YouTube 16:9</option><option>Reels 9:16</option><option>Shorts 9:16</option></datalist>' +
-          input('Width in pixels', 'width', s.width, 'number', 'step=2 min=64 required') +
-          input('Height in pixels', 'height', s.height, 'number', 'step=2 min=64 required') +
-          input('Frame rate', 'fps', s.fps, 'number', 'min=1 max=120 required') +
-          input(
-            'Duration in seconds',
-            'duration',
-            s.duration === 'best' ? '' : s.duration,
-            'number',
-            'min=1 placeholder="Auto"',
-          ),
+        'Dashboard startup',
+        toggle('Open the dashboard with $buat-video', 'gui', s.gui),
+        'Turn this off and save to stop this studio’s local server. You can reopen the dashboard from chat.',
       ) +
+        card(
+          'Video defaults',
+          input('Video language', 'language', s.language, 'text', 'required list="langs"') +
+            '<datalist id="langs"><option>BM Malaysia</option><option>English</option><option>Bahasa Indonesia</option><option>Spanish</option></datalist>' +
+            input('Platform', 'platform', s.platform, 'text', 'required list="platforms"') +
+            '<datalist id="platforms"><option>TikTok 9:16</option><option>YouTube 16:9</option><option>Reels 9:16</option><option>Shorts 9:16</option></datalist>' +
+            input('Width in pixels', 'width', s.width, 'number', 'step=2 min=64 required') +
+            input('Height in pixels', 'height', s.height, 'number', 'step=2 min=64 required') +
+            input('Frame rate', 'fps', s.fps, 'number', 'min=1 max=120 required') +
+            input(
+              'Duration in seconds',
+              'duration',
+              s.duration === 'best' ? '' : s.duration,
+              'number',
+              'min=1 placeholder="Auto"',
+            ),
+        ) +
         card(
           'Production',
           select('Review mode', 'mode', s.mode, [
@@ -750,6 +755,11 @@ function confirmAction(title, body, op) {
 function patch(changes) {
   return api({ action: 'settings', patch: changes, revision: data.revision });
 }
+function showStopped(message) {
+  dialog.close();
+  document.body.classList.add('setup');
+  $('main').innerHTML = empty('Dashboard stopped', message);
+}
 async function act(action) {
   const [op, id] = action.split(':');
   const p = data.projects?.find((p) => p.slug === id);
@@ -770,6 +780,8 @@ async function act(action) {
         '<p>Use the dashboard to manage your studio. Open the studio folder in Codex and paste a prompt to start or resume production.</p>' +
           [
             '$buat-video',
+            '$buat-video cli',
+            '$buat-video settings gui off',
             '$buat-video Find topics trending in Malaysia this week',
             '$buat-video Why do stars twinkle? 30 seconds, Approval',
             '$buat-video Resume my latest project',
@@ -814,13 +826,7 @@ async function act(action) {
       );
     case 'stopNow':
       await api({ action: 'stop' });
-      dialog.close();
-      document.body.classList.add('setup');
-      $('main').innerHTML = empty(
-        'Dashboard stopped',
-        'Use $buat-video dashboard in Codex to open it again.',
-      );
-      return;
+      return showStopped('Use $buat-video dashboard in Codex to open it again.');
     case 'switch':
       return modal(
         'Switch studio',
@@ -973,6 +979,7 @@ async function send(form) {
   }
   if (form.id === 'settings') {
     if (page === 'settings') {
+      if (v.gui === s.gui) delete v.gui;
       for (const k of ['width', 'height', 'fps']) v[k] = Number(v[k]);
       v.duration = v.duration ? Number(v.duration) : 'best';
       v.creditLimit = v.creditLimit ? Number(v.creditLimit) : null;
@@ -994,6 +1001,10 @@ async function send(form) {
         if (el.files.length) v[el.dataset.target] = await uploadFile(el);
     }
     await patch(v);
+    if (v.gui === false)
+      return showStopped(
+        'Settings saved. Use $buat-video for chat or $buat-video dashboard to reopen the dashboard.',
+      );
   }
   await load();
   toast('Changes saved');

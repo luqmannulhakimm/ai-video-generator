@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import {
+  mkdtempSync,
+  rmSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  readdirSync,
+  existsSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
@@ -90,4 +98,114 @@ test('installed dashboard shares local settings, memory, projects and range play
   assert.equal((await fetch(url + '.buat-video/studio.sqlite')).status, 404);
   assert.equal((await fetch(url + 'media/unknown')).status, 404);
   assert.equal((await send({ action: 'tts' })).status, 400);
+  await save({ action: 'settings', revision: (await state()).revision, patch: { gui: true } });
+  assert.equal(cli('settings', 'gui').gui, true);
+  const source = fileURLToPath(new URL('../.agents/skills/buat-video/scripts/studio.mjs', import.meta.url));
+  const reused = JSON.parse(
+    execFileSync(process.execPath, [source, 'home', '--gui', '--root', root], {
+      env: { ...process.env, CI: 'true' },
+    }),
+  );
+  assert.equal(reused.url, url);
+  const stopped = once(server, 'exit', { signal: AbortSignal.timeout(5000) });
+  await save({ action: 'settings', revision: (await state()).revision, patch: { gui: false } });
+  assert.equal((await stopped)[0], 0);
+  assert.equal(cli('settings', 'gui').gui, false);
+  assert.equal(cli('home').interface, 'chat');
 });
+
+test('headless sessions, one-time localhost, server reuse and GUI off are scoped to the studio', async (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), 'video-gui-'));
+  const entry = fileURLToPath(new URL('../.agents/skills/buat-video/scripts/studio.mjs', import.meta.url));
+  const first = join(tmp, 'First studio'),
+    second = join(tmp, 'Second studio');
+  const cli = (root, ...args) =>
+    JSON.parse(
+      execFileSync(process.execPath, [entry, ...args, '--root', root], {
+        env: { ...process.env, SSH_CONNECTION: 'remote' },
+        encoding: 'utf8',
+      }),
+    );
+  t.after(() => {
+    for (const root of [first, second])
+      if (existsSync(join(root, '.buat-video/studio.sqlite'))) cli(root, 'settings', 'gui', 'off');
+    rmSync(tmp, { recursive: true, force: true });
+  });
+  for (const root of [first, second]) cli(root, 'setup');
+  cli(second, 'settings', 'gui', 'on');
+  assert.equal(cli(second, 'home').interface, 'chat');
+  assert.equal(cli(second, 'home', 'history').interface, 'chat');
+  assert.equal(cli(second, 'settings', 'gui').gui, true);
+
+  const launch = cli(first, 'home', 'history', '--gui');
+  assert.equal(launch.interface, 'dashboard');
+  assert.equal(cli(first, 'settings', 'gui').gui, false);
+  assert.equal(cli(first, 'home').interface, 'chat');
+  const url = new URL(launch.url);
+  assert.equal(url.hash, '#history');
+  assert.equal(url.hostname, '127.0.0.1');
+  const other = new URL(cli(second, 'home', '--gui').url);
+  assert.notEqual(other.origin, url.origin);
+  assert.equal(cli(second, 'home', 'settings', '--gui').url, other.origin + '/#settings');
+  assert.deepEqual(launch.choices, ['Create video', 'Resume project']);
+
+  cli(first, 'settings', 'gui', 'off');
+  await assert.rejects(fetch(url));
+  assert.equal((await fetch(other)).status, 200);
+  cli(second, 'settings', 'gui', 'off');
+  await assert.rejects(fetch(other));
+  assert.equal(cli(second, 'settings', 'gui').gui, false);
+});
+
+test(
+  'desktop startup respects opt-in, handles failed openers and avoids duplicate tabs',
+  {
+    skip: process.platform === 'win32',
+  },
+  (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'video-desktop-'));
+    const entry = fileURLToPath(new URL('../.agents/skills/buat-video/scripts/studio.mjs', import.meta.url));
+    const log = join(root, 'launch.log');
+    const opener = join(root, process.platform === 'darwin' ? 'open' : 'xdg-open');
+    writeFileSync(opener, '#!/bin/sh\necho "$1" >> "$OPEN_LOG"\nexit "$OPEN_EXIT"\n', { mode: 0o755 });
+    const env = {
+      ...process.env,
+      PATH: root + ':' + process.env.PATH,
+      DISPLAY: ':1',
+      SSH_TTY: '',
+      SSH_CLIENT: '',
+      SSH_CONNECTION: '',
+      CI: '',
+      OPEN_LOG: log,
+      OPEN_EXIT: '1',
+    };
+    const cli = (...args) =>
+      JSON.parse(execFileSync(process.execPath, [entry, ...args, '--root', root], { env }));
+    t.after(() => {
+      if (existsSync(join(root, '.buat-video/studio.sqlite'))) cli('settings', 'gui', 'off');
+      rmSync(root, { recursive: true, force: true });
+    });
+    cli('setup');
+    assert.equal(cli('home').interface, 'chat');
+    cli('settings', 'gui', 'on');
+    assert.equal(cli('home', '--cli').interface, 'chat');
+    assert.equal(existsSync(log), false);
+    const failed = cli('home');
+    assert.equal(failed.interface, 'chat');
+    assert.ok(failed.warning);
+    assert.ok(!readdirSync(join(root, '.buat-video')).some((name) => name.startsWith('dashboard-')));
+    assert.equal(cli('settings').gui, true);
+
+    env.OPEN_EXIT = '0';
+    const opened = cli('home');
+    assert.equal(opened.interface, 'dashboard');
+    assert.equal(cli('home').url, opened.url);
+    assert.equal(cli('home', 'history').url, opened.url + '#history');
+    cli('settings', 'gui', 'off');
+    assert.equal(cli('home').interface, 'chat');
+    assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n').slice(1), [
+      opened.url,
+      opened.url + '#history',
+    ]);
+  },
+);

@@ -1,6 +1,6 @@
 # AI Video Generator
 
-A Codex skill for creating narrated videos from a topic. Write a prompt in chat, review the script and storyboard if you want, and get a finished MP4. A local dashboard manages visual style, voice, cast, memory and exports.
+A Codex skill for creating narrated videos from a topic. Write a prompt in chat, review the script and storyboard if you want, and get a finished MP4. You can manage the whole studio in Codex chat or CLI. An optional local dashboard adds visual controls and video previews.
 
 - **Chat and dashboard language** · English
 - **Default video language** · Malaysian Malay (BM Malaysia), configurable in Settings
@@ -16,29 +16,41 @@ Run these commands in Terminal or PowerShell.
 git clone https://github.com/luqmannulhakimm/ai-video-generator.git
 cd ai-video-generator
 node install.mjs --root "../Video Studio"
-node dashboard.mjs --root "../Video Studio" --open
 ```
 
-1. Choose a trusted studio folder. Replace `../Video Studio` in both commands to use another location. Setup creates missing directories and preserves existing settings.
-2. In **Settings**, check the local render tools and install the runtime if needed. Select your preferred video language. In **Voice & audio**, choose a narrator from your own ElevenLabs account or use a matching local recording in chat.
-3. Open the same studio folder in a fresh Codex session. Type `$buat-video` to open the dashboard and choose **Create video** or **Resume project**. You can also enter a full prompt immediately.
-
-The dashboard uses the Node runtime and browser modules. No frontend build or npm installation is required. It listens on the loopback interface only, normally at [127.0.0.1:4317](http://127.0.0.1:4317). Use the printed URL if another port is selected. Keep the terminal running or launch through Codex with `$buat-video dashboard`. Use **Settings → Stop dashboard** to end a background session.
+1. Choose a trusted studio folder. Replace `../Video Studio` to use another location. Setup creates missing directories and preserves existing settings.
+2. Open the same folder in a fresh Codex session and type `$buat-video`. The menu works in chat or Codex CLI without a browser or local server.
+3. In **Settings**, check the local render tools and install the runtime if needed. Select your preferred video language. In **Voice & audio**, choose a narrator from your own ElevenLabs account or use a matching local recording in chat.
 
 ## In chat
 
 | Prompt | Result |
 | --- | --- |
-| `$buat-video` | Open the studio with a two-choice chat menu. |
+| `$buat-video` | Create or resume a video, browse projects, manage characters, memory and settings, or open localhost. |
+| `$buat-video history` | Browse projects and find exports in the current interface. |
+| `$buat-video cli` | Use chat menus for this interaction, even if GUI startup is enabled. |
+| `$buat-video settings gui on` | Enable automatic dashboard startup for this studio and open it on a desktop. |
+| `$buat-video settings gui off` | Stop this studio’s dashboard and return to chat by default. |
 | `$buat-video Find trending science topics in Malaysia this week` | Suggest topics using live sources when available. |
 | `$buat-video Why do stars twinkle? 30 seconds, Approval` | Review the script and storyboard before production. |
 | `$buat-video Make a 45-second video about eclipses, Persistence` | Continue through export without creative approval pauses. |
 | `$buat-video Resume my eclipse project` | Continue from the last valid checkpoint. |
-| `$buat-video dashboard` | Open just the local dashboard. |
+| `$buat-video dashboard` or `$buat-video localhost` | Open the local dashboard once without changing the saved preference. |
 
-Both modes respect provider access, authorization and credit limits. A suspended chat can resume later. Closing a chat does not schedule background video production. The dashboard never generates paid speech or publishes to social media.
+Approval and Persistence respect provider access, authorization and credit limits. A suspended chat can resume later. Closing a chat does not schedule background video production. The dashboard never generates paid speech or publishes to social media.
 
-## In the dashboard
+## Optional localhost dashboard
+
+Select **Open dashboard (localhost)** for one session. To make it automatic, choose **Settings → GUI (localhost) → Enable GUI** in chat or turn on **Dashboard startup** in the browser. The preference is saved separately for each studio. Direct prompts and resume commands stay in chat. On SSH, CI or Linux without a display, automatic startup is skipped. An explicit localhost request can still start a server and return its URL.
+
+From the clone you can also run the commands below. Replace `gui off` with `gui on` to enable automatic startup on the next `home`. Use `home --cli` for chat menus or `home --gui` for a one-time dashboard.
+
+```sh
+node .agents/skills/buat-video/scripts/studio.mjs settings gui off --root "../Video Studio"
+node .agents/skills/buat-video/scripts/studio.mjs home --root "../Video Studio"
+```
+
+For a foreground dashboard run `node dashboard.mjs --root "../Video Studio" --open`. No frontend build or npm installation is required. It listens on loopback only, normally at [127.0.0.1:4317](http://127.0.0.1:4317). Use the printed URL if another port is selected. **Settings → Stop dashboard** ends the session and keeps your startup preference.
 
 | Page | Controls |
 | --- | --- |

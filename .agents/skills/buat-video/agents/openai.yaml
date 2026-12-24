@@ -1,4 +1,4 @@
 interface:
   display_name: "AI Video Generator"
-  short_description: "Create and resume videos with a local studio dashboard"
-  default_prompt: "Open AI Video Generator with $buat-video."
+  short_description: "Create videos in chat with an optional local dashboard"
+  default_prompt: "Use $buat-video to show my studio menu."

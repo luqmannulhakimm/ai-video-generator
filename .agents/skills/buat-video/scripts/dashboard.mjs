@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { workspace, resolveRoot, dbFile, source, home, hash, check } from './workspace.mjs';
 import { openStore } from './store.mjs';
 import { status } from './production.mjs';
+import { defaultPort, identityFor, runningDashboards, trackDashboard } from './gui.mjs';
 
 const { values: opts } = parseArgs({
   options: {
@@ -16,12 +17,13 @@ const { values: opts } = parseArgs({
     port: { type: 'string' },
     page: { type: 'string' },
     open: { type: 'boolean' },
+    auto: { type: 'boolean' },
     background: { type: 'boolean' },
   },
 });
 const root = resolveRoot(opts.root),
   w = workspace(root);
-const port = Number(opts.port ?? 4317);
+const port = Number(opts.port ?? defaultPort);
 check(Number.isInteger(port) && port >= 0 && port <= 65535, 'Invalid port.');
 check(w.has(dbFile) || opts.root?.trim(), 'Choose a studio folder with --root "path".');
 const entry = fileURLToPath(new URL('studio.mjs', import.meta.url));
@@ -44,7 +46,7 @@ const types = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
 };
-const identity = hash(root, entry);
+const identity = identityFor(w);
 const page = ['history', 'characters', 'memory', 'style', 'voice', 'settings'].includes(opts.page)
   ? '#' + opts.page
   : '';
@@ -58,12 +60,34 @@ function openBrowser(url) {
           ? ['rundll32.exe', 'url.dll,FileProtocolHandler', url]
           : ['xdg-open', url];
   const child = spawn(bin, args, { detached: true, stdio: 'ignore' });
-  child.on('error', () => console.error('Open the printed URL in your browser.'));
   child.unref();
+  return new Promise((resolve) => {
+    // Some launchers stay attached to a running browser. Only wait for early failures.
+    const timer = setTimeout(() => resolve(true), 1000);
+    child.once('error', () => {
+      clearTimeout(timer);
+      resolve(false);
+    });
+    child.once('exit', (code) => {
+      clearTimeout(timer);
+      resolve(code === 0);
+    });
+  });
 }
-function announce(url) {
-  console.log(url + '/' + page);
-  if (opts.open) openBrowser(url + '/' + page);
+async function announce(url, reused = false) {
+  const link = url + '/' + page;
+  if (opts.open || (opts.auto && (!reused || page))) {
+    const opened = await openBrowser(link);
+    if (!opened && opts.auto) {
+      if (!reused) shutdown();
+      console.error('Could not open a browser. Continuing in chat.');
+      process.exitCode = 1;
+      return;
+    }
+    if (!opened) console.error('Open the printed URL in your browser.');
+  }
+  console.log(link);
+  process.send?.(link);
 }
 function cli(args, body) {
   return new Promise((resolve, reject) => {
@@ -157,10 +181,6 @@ async function healthCheck() {
 async function action(d) {
   switch (d.action) {
     case 'stop':
-      setTimeout(() => {
-        server.close();
-        server.closeAllConnections();
-      }, 300);
       return {};
     case 'switch': {
       check(
@@ -185,10 +205,13 @@ async function action(d) {
       });
       return { url };
     }
-    case 'setup':
+    case 'setup': {
+      const first = !w.has(dbFile);
       await cli(['setup']);
+      if (first) trackDashboard(w, server);
       await healthCheck();
       return { root };
+    }
     case 'check':
       await healthCheck();
       return health;
@@ -359,7 +382,12 @@ const server = http.createServer(async (req, res) => {
       }
       const d = JSON.parse(Buffer.concat(chunks).toString());
       check(['setup', 'switch', 'stop'].includes(d.action) || w.has(dbFile), 'Set up the studio first.');
-      return json(200, await action(d));
+      const result = await action(d);
+      if (d.action === 'stop' || (d.action === 'settings' && d.patch.gui === false)) {
+        res.setHeader('Connection', 'close');
+        res.once('finish', shutdown);
+      }
+      return json(200, result);
     }
     return json(404, { error: 'Not found.' });
   } catch (e) {
@@ -367,21 +395,13 @@ const server = http.createServer(async (req, res) => {
     else res.destroy();
   }
 });
+function shutdown() {
+  server.close();
+  server.closeAllConnections();
+}
 async function launch() {
-  if (port) {
-    const url = 'http://127.0.0.1:' + port;
-    try {
-      const response = await fetch(url + '/identity', {
-        signal: AbortSignal.timeout(750),
-        redirect: 'error',
-      });
-      if ((await response.json()).identity === identity) {
-        announce(url);
-        process.send?.(url + '/' + page);
-        return;
-      }
-    } catch {}
-  }
+  const [active] = await runningDashboards(w, opts.port == null ? undefined : port);
+  if (active) return announce(active, true);
   if (opts.background) {
     const proc = spawn(
       process.execPath,
@@ -393,6 +413,7 @@ async function launch() {
         '--page',
         opts.page || '',
         ...(opts.open ? ['--open'] : []),
+        ...(opts.auto ? ['--auto'] : []),
       ],
       { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], detached: true, windowsHide: true },
     );
@@ -403,7 +424,11 @@ async function launch() {
     });
     proc.once('exit', (code) => {
       if (code) {
-        console.error('Could not start the dashboard. Check the port.');
+        console.error(
+          opts.auto
+            ? 'Dashboard unavailable. Continuing in chat.'
+            : 'Could not start the dashboard. Check the port.',
+        );
         process.exitCode = code;
       }
     });
@@ -417,9 +442,11 @@ async function launch() {
     }
   });
   server.once('listening', () => {
+    trackDashboard(w, server);
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
     const url = 'http://127.0.0.1:' + server.address().port;
     announce(url);
-    process.send?.(url + '/' + page);
   });
   server.listen(port, '127.0.0.1');
 }

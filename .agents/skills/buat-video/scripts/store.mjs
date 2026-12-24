@@ -16,6 +16,7 @@ import {
 } from './workspace.mjs';
 
 export const defaults = {
+  gui: false,
   language: 'BM Malaysia',
   platform: 'TikTok 9:16',
   duration: 'best',
@@ -162,14 +163,18 @@ export async function openStore(w) {
     check(data, 'Character version missing.');
     return JSON.parse(data.value);
   }
-  function snapshot(config) {
+  // The interface belongs to the studio, never to a video or its revisions.
+  function snapshot({ gui, ...config }) {
     return { ...config, actor: character(config.character), preferences: list('preferences') };
   }
   function configure(input) {
-    const config = validate({ ...settings(), ...input }, w);
-    if (config.character) character(config.character);
-    w.mkdir(config.output);
-    if (config.voice) recordVoice(config.voice);
+    const guiOnly = Object.hasOwn(input, 'gui') && Object.keys(input).length === 1;
+    const config = validate({ ...settings(), ...input }, w, !guiOnly);
+    if (!guiOnly) {
+      if (config.character) character(config.character);
+      w.mkdir(config.output);
+      if (config.voice) recordVoice(config.voice);
+    }
     run('INSERT OR REPLACE INTO settings VALUES(1,?)', JSON.stringify(config));
     return config;
   }

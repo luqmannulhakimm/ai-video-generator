@@ -14,6 +14,7 @@ import {
   workspace,
 } from './workspace.mjs';
 import { defaults, openStore } from './store.mjs';
+import { hasDesktop, openDashboard, stopDashboards } from './gui.mjs';
 import { start, story } from './story.mjs';
 import { installRuntime, probe } from './runtime.mjs';
 import { attach, begin, generate, verifyAPI } from './narration.mjs';
@@ -24,14 +25,43 @@ const options = Object.fromEntries(
   ['root', 'input', 'file', 'credits', 'alignment'].map((k) => [k, { type: 'string' }]),
 );
 options.confirmed = { type: 'boolean' };
+options.cli = { type: 'boolean' };
+options.gui = { type: 'boolean' };
+const production = ['Create video', 'Resume project'];
 const menus = {
-  home: ['Create video', 'Resume project'],
+  home: [...production, 'Project history', 'Characters', 'Memory', 'Settings', 'Open dashboard (localhost)'],
   new: ['Enter my topic', 'Find topics', 'Saved ideas'],
   topics: ['Trending in Malaysia', 'By category', 'Evergreen questions', 'Follow-ups to past videos'],
   trend: ['Today', '7 days', '30 days'],
   mode: ['Approval', 'Persistence'],
-  setup: ['Settings', 'Visual style', 'Voice & audio', 'Characters', 'Memory', 'Project history'],
+  settings: [
+    'Video defaults',
+    'Visual style',
+    'Voice & audio',
+    'Production & exports',
+    'Local studio',
+    'GUI (localhost)',
+  ],
+  gui: ['Open dashboard once', 'Enable GUI', 'Disable GUI'],
+  style: ['Art direction', 'Brand & colors', 'Font & watermark', 'Closing line'],
+  voice: ['Choose narrator', 'Verify access', 'Model & tone', 'Music & effects'],
+  characters: ['Create character', 'View or edit', 'Select default', 'Clear default'],
+  memory: ['Preferences', 'Saved ideas', 'Export memory', 'Reset category'],
+  history: ['All projects', 'Unfinished', 'Exported'],
 };
+menus.setup = menus.settings;
+
+function openHome(w, settings, page, flags) {
+  const chat = { interface: 'chat', choices: menus[page === 'overview' ? 'home' : page] };
+  if (flags.cli || (!flags.gui && (!settings.gui || !hasDesktop()))) return chat;
+  try {
+    const url = openDashboard(w, page, flags.gui);
+    return { interface: 'dashboard', url, choices: production };
+  } catch (error) {
+    return { ...chat, warning: error.stderr?.trim() || error.message };
+  }
+}
+
 function history(w, store) {
   return store.all('SELECT slug,topic,created FROM projects ORDER BY created DESC').map((p) => {
     try {
@@ -59,8 +89,16 @@ async function main() {
     w = workspace(root),
     info = preflight();
   check(info.nodeOK, 'Install Node.js 22.13+ with node:sqlite.');
-  const mode = action === 'menu' ? (key ?? 'home') : null;
-  if (mode) check(Object.hasOwn(menus, mode), 'Unknown menu.');
+  const page = key ?? 'overview';
+  check(!(flags.cli && flags.gui), 'Choose either --cli or --gui.');
+  if (flags.cli || flags.gui) check(action === 'home', 'Use home --cli or home --gui.');
+  if (action === 'home')
+    check(
+      ['overview', 'settings', 'style', 'voice', 'characters', 'memory', 'history'].includes(page),
+      'Unknown page.',
+    );
+  const mode = action === 'menu' ? (key ?? 'home') : 'home';
+  if (action === 'menu') check(Object.hasOwn(menus, mode), 'Unknown menu.');
   const readInput = () => {
     check(flags.input, 'Provide --input .buat-video/requests/<id>.json');
     return flags.input === '-' ? JSON.parse(fs.readFileSync(0, 'utf8')) : w.json(flags.input);
@@ -69,20 +107,25 @@ async function main() {
     check(flags.root?.trim(), 'Setup requires --root <project folder>.');
     w.ensure();
   } else if (!w.has(dbFile)) {
-    check(['check', 'menu'].includes(action), 'Run setup with --root <project folder> first.');
+    check(['check', 'menu', 'home'].includes(action), 'Run setup with --root <project folder> first.');
     return {
       ...info,
       root,
       setupRequired: true,
       missingFolders: w.missing(),
       projects: w.projects(),
-      choices: menus[mode ?? 'home'],
+      choices: menus[mode],
       legacy: w.has('studio/voices.json'),
     };
   }
   const store = await openStore(w);
   try {
     const tx = store.transaction;
+    const configure = async (patch) => {
+      const settings = tx(() => store.configure(patch));
+      if (patch.gui === false) await stopDashboards(w);
+      return settings;
+    };
     const summary = () => {
       const settings = store.settings();
       const selected = settings.voice;
@@ -110,16 +153,22 @@ async function main() {
       };
     };
     if (action === 'setup') {
+      const patch = flags.input ? readInput() : null;
       const added = tx(() => {
         const slugs = store.importLegacy();
-        if (flags.input) store.configure(readInput());
+        if (patch) store.configure(patch);
         else w.mkdir(store.settings().output);
         for (const slug of w.projects()) w.mkdir(media + '/' + slug);
         return slugs;
       });
+      if (patch?.gui === false) await stopDashboards(w);
       return { ...summary(), added, render: probe(w) };
     }
     if (action === 'menu') return { ...summary(), choices: menus[mode] };
+    if (action === 'home') {
+      const state = summary();
+      return { ...state, ...openHome(w, state.settings, page, flags) };
+    }
     if (action === 'check')
       return {
         ...info,
@@ -130,7 +179,17 @@ async function main() {
     if (action === 'runtime') return installRuntime(w);
     if (action === 'history') return history(w, store);
     if (action === 'project') return store.project(key);
-    if (action === 'settings') return flags.input ? tx(() => store.configure(readInput())) : store.settings();
+    if (action === 'settings') {
+      if (key) {
+        check(
+          key === 'gui' && !flags.input && ['on', 'off', undefined].includes(arg),
+          'Use settings gui [on|off].',
+        );
+        if (!arg) return { gui: store.settings().gui };
+        return { gui: (await configure({ gui: arg === 'on' })).gui };
+      }
+      return flags.input ? await configure(readInput()) : store.settings();
+    }
     if (action === 'backup') return { backup: store.backup() };
     if (action === 'reset-settings') {
       check(flags.confirmed, 'Confirm settings before resetting.');
@@ -140,13 +199,13 @@ async function main() {
         patch[field] = defaults[field];
       }
       const backup = store.backup();
-      return { backup, settings: tx(() => store.configure(patch)) };
+      return { backup, settings: await configure(patch) };
     }
     if (action === 'restore-settings') {
       check(flags.confirmed, 'Confirm before restoring settings.');
       const input = readInput();
       const backup = store.backup();
-      return { backup, settings: tx(() => store.configure(input.settings)) };
+      return { backup, settings: await configure(input.settings) };
     }
     if (action === 'export-memory') {
       const file = home + '/backups/memory-' + randomUUID() + '.json';

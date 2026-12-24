@@ -6,4 +6,4 @@ Search current sources for timely claims. Check event dates, source dates, locat
 
 Check `studio ideas` and `studio history`. Avoid repeating existing angles. Suggest up to five distinct titles with a hook, reason, visual concept, estimated duration and dated links for current claims. Use the target video language for proposed titles and hooks. Offer selection, saving, another batch or changing category. Keep the picker short.
 
-For saved ideas use their IDs. Recheck facts before production. When explicitly asked to save a suggestion use `studio ideas save --input FILE` with topic and any known angle, hook, visual, seconds, reason, source and date. Use the Memory page to browse and edit ideas. Discovery alone never creates a project or uses speech credits.
+For saved ideas use their IDs. Recheck facts before production. When explicitly asked to save a suggestion use `studio ideas save --input FILE` with topic and any known angle, hook, visual, seconds, reason, source and date. Browse or edit in [Memory](memory.md) through chat or the dashboard. Discovery alone never creates a project or uses speech credits.

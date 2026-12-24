@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { hasDesktop } from '../.agents/skills/buat-video/scripts/gui.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const pkg = path.join(repo, '.agents/skills/buat-video');
@@ -69,12 +70,17 @@ test('fresh install, explicit root, repair, settings and memory across separate 
   const dest = path.join(temp, 'installed', 'buat-video');
   execFileSync(process.execPath, [path.join(repo, 'install.mjs'), '--dest', dest], { cwd: temp });
   const entry = path.join(dest, 'scripts', 'studio.mjs');
-  assert.deepEqual(call('menu', null, false, entry).choices, ['Create video', 'Resume project']);
+  const menu = call('menu', null, false, entry);
+  assert.equal(menu.setupRequired, true);
+  assert.ok(menu.choices.includes('Settings'));
+  assert.ok(menu.choices.includes('Open dashboard (localhost)'));
   assert.ok(fs.existsSync(path.join(dest, 'dashboard/index.html')));
   assert.ok(!fs.existsSync(root));
   assert.notEqual(spawnSync(process.execPath, [entry, 'setup'], { cwd: temp }).status, 0);
   const initial = call('setup', null, false, entry);
   assert.deepEqual(initial.missingFolders, []);
+  assert.equal(initial.settings.gui, false);
+  assert.equal(call('home', null, false, entry).interface, 'chat');
   assert.equal(initial.selected, null);
   assert.equal(call('menu mode').choices.length, 2);
   assert.ok(fs.existsSync(join('.buat-video/studio.sqlite')));
@@ -103,6 +109,59 @@ test('fresh install, explicit root, repair, settings and memory across separate 
     call('settings', { output: 'linked/escape' }, true);
     assert.ok(!fs.existsSync(path.join(temp, 'escape')));
   }
+});
+
+test('chat menus, GUI preference and one-time CLI overrides stay separate from production', (t) => {
+  const { call, join, start } = harness(t);
+  call('setup', { voice: fixture, duration: 2 });
+  const chat = call('home');
+  assert.equal(chat.interface, 'chat');
+  assert.equal(chat.url, undefined);
+  for (const item of [
+    'Create video',
+    'Resume project',
+    'Project history',
+    'Characters',
+    'Memory',
+    'Settings',
+  ])
+    assert.ok(chat.choices.includes(item));
+  for (const page of ['history', 'characters', 'memory', 'settings', 'voice', 'style']) {
+    const section = call('home ' + page);
+    assert.equal(section.interface, 'chat');
+    assert.deepEqual(section.choices, call('menu ' + page).choices);
+  }
+  assert.ok(call('menu setup').choices.includes('GUI (localhost)'));
+  assert.ok(call('menu gui').choices.includes('Disable GUI'));
+  call('settings', { gui: 'false' }, true);
+  call('settings gui maybe', null, true);
+  call('home --gui --cli', null, true);
+  call('home typo --gui', null, true);
+  call('settings gui on');
+  assert.equal(call('settings gui').gui, true);
+  assert.equal(call('setup').settings.gui, true);
+  assert.equal(call('check').settings.gui, true);
+  assert.deepEqual(call('home --cli').choices, chat.choices);
+  assert.equal(call('home settings --cli').interface, 'chat');
+  assert.equal(call('settings').gui, true);
+  call('start', { topic: 'Example', mode: 'approval', gui: false }, true);
+  const { slug } = start();
+  const before = call('project ' + slug);
+  assert.ok(!Object.hasOwn(before, 'gui'));
+  assert.ok(!fs.readdirSync(join('.buat-video')).some((name) => name.startsWith('dashboard-')));
+  call('settings gui off');
+  assert.deepEqual(call('project ' + slug), before);
+  assert.deepEqual(call('settings'), chat.settings);
+  assert.equal(call('home').unfinished[0].slug, slug);
+});
+
+test('headless environments do not qualify for automatic startup', () => {
+  assert.equal(hasDesktop({}, 'linux'), false);
+  assert.equal(hasDesktop({ DISPLAY: ':0' }, 'linux'), true);
+  assert.equal(hasDesktop({ WAYLAND_DISPLAY: 'wayland-0' }, 'linux'), true);
+  assert.equal(hasDesktop({ DISPLAY: ':0', SSH_CONNECTION: 'remote' }, 'linux'), false);
+  assert.equal(hasDesktop({ CI: 'true' }, 'darwin'), false);
+  assert.equal(hasDesktop({ SESSIONNAME: 'Services' }, 'win32'), false);
 });
 
 test('character snapshots and per-video choices stay separate from studio defaults', (t) => {
