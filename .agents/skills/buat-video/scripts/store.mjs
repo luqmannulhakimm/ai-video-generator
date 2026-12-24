@@ -27,6 +27,7 @@ export const defaults = {
   fps: 30,
   style: 'Explainer animation',
   renderer: 'auto',
+  voiceSource: 'auto',
   voice: null,
   model: null,
   tone: 'Casual',
@@ -58,6 +59,10 @@ export function validate(config, w, requireAssets = true) {
     'Frame rate must be between 1 and 120.',
   );
   check(['ask', 'approval', 'persistence'].includes(config.mode), 'Choose ask, approval or persistence.');
+  check(
+    ['auto', 'elevenlabs', 'browser'].includes(config.voiceSource),
+    'Choose auto, elevenlabs or browser.',
+  );
   check(['burn', 'sidecar', 'off'].includes(config.subtitle), 'Choose burn, sidecar or off.');
   check(
     config.duration === 'best' || (Number.isSafeInteger(config.duration) && config.duration > 0),

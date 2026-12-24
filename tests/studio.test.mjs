@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hasDesktop } from '../.agents/skills/buat-video/scripts/gui.mjs';
+import { onlineVoices, readTranscript } from '../.agents/skills/buat-video/scripts/online.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const pkg = path.join(repo, '.agents/skills/buat-video');
@@ -75,12 +76,14 @@ test('fresh install, explicit root, repair, settings and memory across separate 
   assert.ok(menu.choices.includes('Settings'));
   assert.ok(menu.choices.includes('Open dashboard (localhost)'));
   assert.ok(fs.existsSync(path.join(dest, 'dashboard/index.html')));
+  assert.ok(fs.existsSync(path.join(dest, 'references/online.md')));
   assert.ok(!fs.existsSync(root));
   assert.notEqual(spawnSync(process.execPath, [entry, 'setup'], { cwd: temp }).status, 0);
   const initial = call('setup', null, false, entry);
   assert.deepEqual(initial.missingFolders, []);
   assert.equal(initial.settings.gui, false);
   assert.equal(call('home', null, false, entry).interface, 'chat');
+  assert.equal(call('check', null, false, entry).narrator.name, 'Osman (Oropus)');
   assert.equal(initial.selected, null);
   assert.equal(call('menu mode').choices.length, 2);
   assert.ok(fs.existsSync(join('.buat-video/studio.sqlite')));
@@ -109,6 +112,83 @@ test('fresh install, explicit root, repair, settings and memory across separate 
     call('settings', { output: 'linked/escape' }, true);
     assert.ok(!fs.existsSync(path.join(temp, 'escape')));
   }
+});
+
+const timed =
+  '1\r\n00:00:00,100 --> 00:00:00,750\r\nSatu.\r\n\r\n2\r\n00:00:01,050 --> 00:00:01,900\r\nDua!\r\n';
+
+test('browser options follow the approved language and preserve ElevenLabs settings', (t) => {
+  const { call, start, approve } = harness(t);
+  call('setup');
+  assert.deepEqual(
+    onlineVoices('ms-MY').map((v) => v.speaker),
+    ['Osman', 'Yasmin'],
+  );
+  assert.deepEqual(
+    onlineVoices('English').map((v) => v.speaker),
+    ['Aria', 'Ava'],
+  );
+  for (const lang of ['Malayalam', 'Indonesian', 'English (UK)']) assert.deepEqual(onlineVoices(lang), []);
+  const { slug } = start();
+  assert.equal(call('project ' + slug).voice.voice_id, 'oropus_ms-MY_Osman');
+  call('online-plan ' + slug, null, true);
+  call('settings voice-source invalid', null, true);
+  call('settings voice-source elevenlabs');
+  call('start', { topic: 'No speaker', seconds: 2, mode: 'approval' }, true);
+  call('settings', { voice: fixture, model: 'custom' });
+  const saved = call('settings');
+  const english = approve('persistence', {
+    language: 'English',
+    voiceSource: 'browser',
+    browserVoice: 'Ava',
+  });
+  const plan = call('online-plan ' + english.slug);
+  assert.equal(plan.locale, 'en-US');
+  assert.equal(plan.speaker, 'Ava');
+  assert.equal(plan.changeOfVoice, false);
+  assert.equal(call('project ' + english.slug).model, null);
+  assert.deepEqual(call('settings'), saved);
+  call('online-plan ' + english.slug + ' Yasmin', null, true);
+  for (const cmd of ['api-verify', 'mcp-verify', 'voice-begin', 'tts', 'mcp-estimate']) {
+    assert.match(call(cmd + ' ' + english.slug, null, true), /online-plan/);
+  }
+  call('settings voice-source browser');
+  assert.equal(call('check').narrator.name, 'Osman (Oropus)');
+  assert.equal(call('settings').voice.voice_id, fixture.voice_id);
+  const local = start('approval', { voice: { name: 'Local', voice_id: 'local_test' } });
+  assert.equal(call('project ' + local.slug).voice.voice_id, 'local_test');
+  call('settings voice-source auto');
+  assert.equal(call('check').narrator.name, fixture.name);
+});
+
+test('online import checks transcript, cue order and approved revision before accepting audio', (t) => {
+  const { call, approve, write } = harness(t);
+  call('setup');
+  const { slug, folder } = approve();
+  const plan = call('online-plan ' + slug);
+  assert.equal(plan.script, 'Satu. Dua!');
+  assert.equal(readTranscript('\uFEFF' + timed, 'Satu.\nDua!').cues[1].start, 1050);
+  for (const data of [
+    timed.replace('Dua!', 'Tiga!'),
+    timed.replace('01,050', '00,500'),
+    timed.replace('01,900', '01,000'),
+    'invalid',
+  ]) {
+    write(plan.subtitles, data);
+    assert.match(
+      call(
+        'online-attach ' + slug + ' ' + plan.token + ' --file ' + plan.audio + ' --srt ' + plan.subtitles,
+        null,
+        true,
+      ),
+      /SRT|transcript/,
+    );
+  }
+  const revised = [scenes[0], { ...scenes[1], visual: 'A different motion' }];
+  write(folder + '/scenes.json', revised);
+  call('approve-board ' + slug + ' ' + call('board ' + slug).revision);
+  assert.match(call('online-attach ' + slug + ' ' + plan.token, null, true), /request changed/);
+  assert.equal(call('status ' + slug).stage, 'ready-to-produce');
 });
 
 test('chat menus, GUI preference and one-time CLI overrides stay separate from production', (t) => {
@@ -225,6 +305,7 @@ test('persistence decisions are automatic and pending charge is durable', (t) =>
   call('voice-begin ' + slug + ' --credits 9', null, true);
   const receipt = call('voice-begin ' + slug + ' --credits 7');
   assert.equal(call('status ' + slug).stage, 'recording-pending');
+  assert.match(call('online-plan ' + slug, null, true), /pending/);
   call('voice-begin ' + slug + ' --credits 7', null, true);
   call('voice-clear ' + slug + ' ' + receipt.id, null, true);
   call('voice-clear ' + slug + ' ' + receipt.id + ' --confirmed');
@@ -303,6 +384,42 @@ for n in (1,2):animate(sys.argv[2],n,draw)`,
     assert.equal(result.folder, 'output/Ujian gerakan' + (mode === 'approval' ? '' : ' (v2)'));
   }
   assert.deepEqual(fs.readdirSync(join('output')).sort(), ['Ujian gerakan', 'Ujian gerakan (v2)']);
+  const { slug } = approve('approval');
+  const before = call('project ' + slug);
+  const plan = call('online-plan ' + slug + ' Yasmin');
+  assert.equal(plan.changeOfVoice, true);
+  const cmd = 'online-attach ' + slug + ' ' + plan.token + ' --file sample.wav --srt ' + plan.subtitles;
+  assert.match(call(cmd, null, true), /Confirm the narrator/);
+  write(plan.subtitles, timed.replace('01,900', '02,300'));
+  assert.match(call(cmd + ' --confirmed', null, true), /after the audio/);
+  assert.equal(call('status ' + slug).stage, 'ready-to-produce');
+  write(plan.subtitles, timed);
+  call(cmd + ' --confirmed');
+  assert.equal(call('status ' + slug).actualVoice, 'Yasmin (Oropus)');
+  assert.deepEqual(call('project ' + slug), before);
+  assert.equal(call('prepare ' + slug).timing, 'srt');
+  const work = 'studio/public/videos/' + slug + '/production/';
+  assert.equal(fs.readFileSync(join(work + 'subs.srt'), 'utf8').trim(), timed.replaceAll('\r', '').trim());
+  assert.equal(call('prepare ' + slug).reused, true);
+  call(cmd + ' --confirmed', null, true);
+  for (const n of [1, 2])
+    call(
+      'scene ' +
+        slug +
+        ' ' +
+        n +
+        ' --file studio/public/videos/ujian-gerakan/production/source-' +
+        n +
+        '.mp4',
+    );
+  const preview = call('render ' + slug);
+  const output = call('publish ' + slug + ' ' + preview.reviewId);
+  assert.equal(output.actualVoice, plan.voice.name);
+  assert.equal(
+    fs.readFileSync(join(output.files.find((f) => f.endsWith('Transkrip.txt'))), 'utf8').trim(),
+    plan.script,
+  );
+  assert.equal(call('verify-output ' + slug).verified, 6);
 });
 
 test('v1 reindex preserves approved revisions, previous catalog and actual narrator', (t) => {

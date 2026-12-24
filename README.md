@@ -20,7 +20,7 @@ node install.mjs --root "../Video Studio"
 
 1. Choose a trusted studio folder. Replace `../Video Studio` to use another location. Setup creates missing directories and preserves existing settings.
 2. Open the same folder in a fresh Codex session and type `$buat-video`. The menu works in chat or Codex CLI without a browser or local server.
-3. In **Settings**, check the local render tools and install the runtime if needed. Select your preferred video language. In **Voice & audio**, choose a narrator from your own ElevenLabs account or use a matching local recording in chat.
+3. In **Settings**, check the local render tools and install the runtime if needed. Select your preferred video language. Under **Voice & audio**, choose ElevenLabs or online browser narration. You can also use an existing recording in chat.
 
 ## In chat
 
@@ -31,6 +31,9 @@ node install.mjs --root "../Video Studio"
 | `$buat-video cli` | Use chat menus for this interaction, even if GUI startup is enabled. |
 | `$buat-video settings gui on` | Enable automatic dashboard startup for this studio and open it on a desktop. |
 | `$buat-video settings gui off` | Stop this studio’s dashboard and return to chat by default. |
+| `$buat-video Buat video tentang hujan dalam BM, guna suara online Osman` | Use the Malay browser voice for this video. |
+| `$buat-video Explain rainbows in English with Oropus and a transcript` | Use English browser narration and export timed subtitles and text. |
+| `$buat-video settings voice-source auto` | Prefer ElevenLabs and offer a browser voice when unavailable. |
 | `$buat-video Find trending science topics in Malaysia this week` | Suggest topics using live sources when available. |
 | `$buat-video Why do stars twinkle? 30 seconds, Approval` | Review the script and storyboard before production. |
 | `$buat-video Make a 45-second video about eclipses, Persistence` | Continue through export without creative approval pauses. |
@@ -66,6 +69,12 @@ Use **Ctrl+K** or **⌘K** to find a project. Defaults apply to new projects. Ex
 
 ## Voice and rendering
 
+**Without ElevenLabs**, choose **Voice & audio → Narration source → Online** or request an online voice for one video in chat. [Oropus](https://www.oropus.com/#text-to-speech) offers Malay (Malaysia) voices Osman and Yasmin and US English voices Aria and Ava. This route requires internet access, works independently of localhost and preserves the saved ElevenLabs voice. Quality and availability can vary.
+
+With permission, Codex enters the approved narration into the browser, downloads the matching audio and SRT, and checks the transcript and timing before import. [Oropus processes scripts online](https://www.oropus.com/privacy-policy). Keep confidential scripts local. In CLI sessions without browser control, import the matching downloads using the [browser workflow](.agents/skills/buat-video/references/online.md). Enable **Save subtitles** to include the timed SRT and a plain-text transcript with an online take.
+
+For a persistent setting in a studio, run `node .agents/skills/buat-video/scripts/studio.mjs settings voice-source browser --root "../Video Studio"` from the clone. Use `auto` to restore the default or `elevenlabs` for ElevenLabs only.
+
 Voice search uses [ElevenLabs MCP](https://elevenlabs.io/docs/eleven-api/resources/mcp-server) through the Codex CLI with a server named `elevenlabs`. Verification checks read access. Speech generation can consume credits. An alternative for [speech with timestamps](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps) is a local `ELEVENLABS_API_KEY` environment variable. Keep keys out of chat, forms, project files and Git.
 
 Codex writes the script, creates scene-specific animation code and reviews the result. The local tools check revisions, align audio, validate frames and assemble the MP4 with FFmpeg. The Python runtime uses Pillow and imageio-ffmpeg. Set `BUAT_VIDEO_PYTHON` for an existing interpreter or `FFMPEG` to override the binary. Complex 3D work may require Blender and additional assets.
@@ -89,6 +98,7 @@ Video Studio/
     └── Video title/
         ├── Video title.mp4
         ├── Video title.srt
+        ├── Video title - Transcript.txt
         ├── Narrator - Video title.wav
         ├── Video title - Cover.png
         └── Video title - Caption.md
@@ -102,14 +112,19 @@ The package includes code, documentation and tests. Each user supplies their own
 
 The installer copies the package to `$CODEX_HOME/skills/buat-video` or `~/.codex/skills/buat-video`. Use `--dest` for an alternate installation. For project-only use, open the clone in Codex with its bundled skill.
 
-Stop running dashboards before updating. From the clone run
+Stop any running dashboard and open a terminal in the repository on `main`. For the bundled project skill, pull the latest changes and start a new Codex session.
 
 ```sh
 git pull --ff-only
+```
+
+If you installed the skill separately with `install.mjs`, also run the installer from the updated repository. Reuse your original `--dest` if you chose a custom installation path.
+
+```sh
 node install.mjs --update
 ```
 
-The installer backs up the previous skill. Reopen your studio in a new Codex session. To run tests from the clone use
+The installer backs up the previous skill and leaves your studio data in place. Reopen your studio in a new Codex session. To run tests from the clone use
 
 ```sh
 node --test tests/dashboard.test.mjs tests/studio.test.mjs

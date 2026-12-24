@@ -201,7 +201,7 @@ function overview() {
       : '') +
     hero() +
     '<section class="quick-grid">' +
-    quick('voice', 'Narrator', voiceName(s.voice?.name), 'voice') +
+    quick('voice', 'Narrator', voiceName(data.narrator?.name), 'voice') +
     quick(
       'globe',
       'Video language',
@@ -517,35 +517,50 @@ function settings() {
 }
 function voice() {
   const saved = data.voices.find((v) => v.id === s.voice?.voice_id);
+  const online = data.onlineVoices.map((v) => v.speaker).join(' or ');
+  const source = card(
+    'Narration source',
+    select('Use for new videos', 'voiceSource', s.voiceSource, [
+      ['auto', 'Auto · prefer ElevenLabs'],
+      ['browser', 'Online · Oropus in browser'],
+      ['elevenlabs', 'ElevenLabs only'],
+    ]) +
+      '<div class="full">' +
+      status('Browser voices for ' + s.language, online || 'Choose BM Malaysia or English') +
+      '<p>Online narration uses the approved script to create audio and a timed transcript. ' +
+      'Voice quality can vary. <a href="https://www.oropus.com/#text-to-speech" target="_blank" rel="noopener noreferrer">Open Oropus</a></p></div>',
+    'Auto offers a browser voice if ElevenLabs is unavailable. Codex checks with you before sharing the script. Saving here keeps your ElevenLabs voice.',
+  );
   return (
     head('Voice & audio', 'Choose the narrator and sound for new videos.') +
     form(
-      card(
-        'ElevenLabs',
-        '<div class="full">' +
-          status('Current voice', s.voice?.name || 'Not selected') +
-          status(
-            'Last verified',
-            saved?.verified
-              ? new Date(saved.verified).toLocaleString('en-GB') + ' · ' + saved.via.toUpperCase()
-              : 'Unverified',
-          ) +
-          '<div class="controls">' +
-          button('Find voices', 'voices', 'search') +
-          (s.voice
-            ? button('Verify saved voice', 'verify', 'refresh') +
-              (data.health.apiKeyPresent ? button('Check via API', 'api', 'refresh') : '')
-            : '') +
-          '</div></div>' +
-          select('Saved voices', 'saved', s.voice?.voice_id || '', [
-            ['', 'Manual selection'],
-            ...data.voices.map((v) => [v.id, v.name]),
-          ]) +
-          input('Voice name', 'name', s.voice?.name) +
-          input('Voice ID', 'voice_id', s.voice?.voice_id) +
-          input('Model ID', 'model', s.model, 'text', 'placeholder="Provider default"'),
-        'Voice lookup uses your ElevenLabs connection in Codex. Verification checks access without generating audio.',
-      ) +
+      source +
+        card(
+          'ElevenLabs',
+          '<div class="full">' +
+            status('Saved voice', s.voice?.name || 'Not selected') +
+            status(
+              'Last verified',
+              saved?.verified
+                ? new Date(saved.verified).toLocaleString('en-GB') + ' · ' + saved.via.toUpperCase()
+                : 'Unverified',
+            ) +
+            '<div class="controls">' +
+            button('Find voices', 'voices', 'search') +
+            (s.voice
+              ? button('Verify saved voice', 'verify', 'refresh') +
+                (data.health.apiKeyPresent ? button('Check via API', 'api', 'refresh') : '')
+              : '') +
+            '</div></div>' +
+            select('Saved voices', 'saved', s.voice?.voice_id || '', [
+              ['', 'Manual selection'],
+              ...data.voices.map((v) => [v.id, v.name]),
+            ]) +
+            input('Voice name', 'name', s.voice?.name) +
+            input('Voice ID', 'voice_id', s.voice?.voice_id) +
+            input('Model ID', 'model', s.model, 'text', 'placeholder="Provider default"'),
+          'Voice lookup uses your ElevenLabs connection in Codex. Verification checks access without generating audio.',
+        ) +
         card(
           'Sound direction',
           input('Narration tone', 'tone', s.tone === 'Santai' ? 'Casual' : s.tone, 'text', 'required') +
@@ -892,7 +907,7 @@ async function act(action) {
       const res = await api({ action: 'verify', api: op === 'api' });
       toast('Verified ' + voiceName(s.voice.name));
       data.voices = (await api()).voices;
-      const stat = $('.stat:nth-child(2) b');
+      const stat = $('#settings .card:nth-child(2) .stat:nth-child(2) b');
       if (stat)
         stat.textContent =
           new Date(res.at || Date.now()).toLocaleString('en-GB') + ' · ' + (op === 'api' ? 'API' : 'MCP');

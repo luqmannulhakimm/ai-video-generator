@@ -1,6 +1,6 @@
 ---
 name: buat-video
-description: "AI Video Generator for Codex. Create and resume videos through MP4 export, discover topics and manage a studio in chat or Codex CLI with an optional localhost dashboard. Also responds to buat video, cari topik, sambung projek, setup and GUI settings."
+description: "AI Video Generator for Codex. Create or resume videos, find topics, narrate with ElevenLabs or online browser voices, and export an MP4 with subtitles. Manage the studio in chat, CLI or an optional localhost dashboard. Also responds to buat video, cari topik, sambung projek and setup."
 ---
 
 # AI Video Generator
@@ -20,13 +20,15 @@ Chat is the default, including in Codex CLI. Only the following routes may launc
 - **GUI on** or **settings gui on** runs `studio settings gui on`, then `studio home` to open it where a desktop is available. **GUI off**, **settings gui off** or **matikan GUI** runs `studio settings gui off` directly. This stops the studio’s dashboard and saves chat as the default. Report the result. For **settings gui** show the saved state and `studio menu gui`.
 - **AI Video Generator**, **$buat-video** alone or **Menu** runs `studio home`. **CLI**, **--cli** or **chat only** adds `--cli` for this interaction and its submenus. Keep the saved preference. Summarize platform, video language, duration, narrator and unfinished work. Include a clickable link if a dashboard URL was returned. Ask **What would you like to do?** with the returned `choices`. Do not start a sample.
 - **Open dashboard (localhost)**, **dashboard**, **localhost** or **--gui** runs `studio home --gui` once, optionally with the requested page. Give the returned clickable URL. This leaves the preference unchanged.
-- For browsing setup, settings, style, voice, characters, memory or history, follow the [page and chat routes](references/setup.md). If the result is `dashboard`, link its exact URL and stop after opening the requested page. Refresh `studio check` after changes. If it is `chat`, use the corresponding submenu and commands. On a launch failure mention the warning briefly and continue in chat. Never require a browser to complete a task.
+- For browsing setup, settings, style, voice, characters, memory or history, follow the [page and chat routes](references/setup.md). If the result is `dashboard`, link its exact URL and stop after opening the requested page. Refresh `studio check` after changes. If it is `chat`, use the corresponding submenu and commands. On a launch failure mention the warning briefly and continue in chat. Studio management never requires a browser.
 
 Use an interactive picker if available, otherwise number the choices. Ask one question at a time and wait for a real answer. Accept free text, numbers from the last menu, Back, Menu, Cancel and Resume. Never infer consent from a highlighted option or elapsed time. Cancellation preserves drafts. Use explicit instructions for this video, then its saved snapshot, then studio defaults.
 
 ## Create video
 
 When no topic was given, ask **Do you have a topic?** Offer **Enter my topic**, **Find topics**, **Saved ideas**. Use [topic discovery](references/ideas.md). Check `studio history` to avoid repeating titles and angles. For an ambiguous repeat offer to resume or make a new version. For a clear new request always create a separate version.
+
+Use the project's voice or the studio's `narrator`. Reuse matching recordings first. In Auto, prefer a verified ElevenLabs voice. When it is missing or inaccessible, offer [online narration](references/online.md) in Malaysian Malay or English, or a local recording. For **tanpa ElevenLabs**, **online voice** or **browser narration**, use the online route directly. Disclose the actual narrator, possible quality difference and online script processing. Never send a script to a new service without authorization.
 
 Summarize platform, duration, language, voice, character and known cost. When mode is ask and no mode was given, ask **How should I produce it?**
 

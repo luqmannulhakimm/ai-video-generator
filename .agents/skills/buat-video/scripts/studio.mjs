@@ -17,12 +17,13 @@ import { defaults, openStore } from './store.mjs';
 import { hasDesktop, openDashboard, stopDashboards } from './gui.mjs';
 import { start, story } from './story.mjs';
 import { installRuntime, probe } from './runtime.mjs';
-import { attach, begin, generate, verifyAPI } from './narration.mjs';
+import { attach, attachOnline, begin, generate, requireElevenLabs, verifyAPI } from './narration.mjs';
+import { defaultNarrator, onlinePlan, onlineVoices } from './online.mjs';
 import { mcpSpeech, searchVoices } from './elevenlabs.mjs';
 import { context, makeExport, prepare, publish, saveScene, status } from './production.mjs';
 
 const options = Object.fromEntries(
-  ['root', 'input', 'file', 'credits', 'alignment'].map((k) => [k, { type: 'string' }]),
+  ['root', 'input', 'file', 'credits', 'alignment', 'srt'].map((k) => [k, { type: 'string' }]),
 );
 options.confirmed = { type: 'boolean' };
 options.cli = { type: 'boolean' };
@@ -44,7 +45,7 @@ const menus = {
   ],
   gui: ['Open dashboard once', 'Enable GUI', 'Disable GUI'],
   style: ['Art direction', 'Brand & colors', 'Font & watermark', 'Closing line'],
-  voice: ['Choose narrator', 'Verify access', 'Model & tone', 'Music & effects'],
+  voice: ['Narration source', 'Choose narrator', 'Verify access', 'Model & tone', 'Music & effects'],
   characters: ['Create character', 'View or edit', 'Select default', 'Clear default'],
   memory: ['Preferences', 'Saved ideas', 'Export memory', 'Reset category'],
   history: ['All projects', 'Unfinished', 'Exported'],
@@ -143,6 +144,8 @@ async function main() {
         missingAssets: [settings.font, settings.watermark].filter((f) => f && !w.has(f)),
         settings,
         selected,
+        narrator: defaultNarrator(settings),
+        onlineVoices: onlineVoices(settings.language),
         verification,
         projects: projects.map((p) => p.slug),
         unfinished: projects.filter((p) => p.stage !== 'exported'),
@@ -180,6 +183,11 @@ async function main() {
     if (action === 'history') return history(w, store);
     if (action === 'project') return store.project(key);
     if (action === 'settings') {
+      if (key === 'voice-source') {
+        check(!flags.input, 'Use settings voice-source [auto|elevenlabs|browser].');
+        if (!arg) return { voiceSource: store.settings().voiceSource };
+        return { voiceSource: (await configure({ voiceSource: arg })).voiceSource };
+      }
       if (key) {
         check(
           key === 'gui' && !flags.input && ['on', 'off', undefined].includes(arg),
@@ -240,6 +248,7 @@ async function main() {
           ? store.project(key).voice
           : store.settings().voice;
       check(selected, 'Select a voice first.');
+      requireElevenLabs(selected);
       if (action === 'api-verify') return verifyAPI(store, selected);
       if (action === 'voice-verified') check(flags.input, 'Use --input with the verified MCP result.');
       const actual =
@@ -269,6 +278,8 @@ async function main() {
     const current = store.get('SELECT * FROM runs WHERE slug=? AND revision=?', key, ctx.revision);
     if (current && action !== 'publish' && action !== 'render')
       throw Error('Export started. Resume publish or create a new version.');
+    if (action === 'online-plan') return onlinePlan(ctx, arg);
+    if (action === 'online-attach') return attachOnline(ctx, arg, flags.file, flags.srt, flags.confirmed);
     if (action === 'voice-begin') return begin(ctx, estimate);
     if (action === 'voice-clear') {
       check(flags.confirmed && arg, 'Check charge status and recording ID before reopening.');

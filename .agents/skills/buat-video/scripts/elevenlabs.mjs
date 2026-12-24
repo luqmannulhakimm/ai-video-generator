@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { check, field, voice } from './workspace.mjs';
-import { begin } from './narration.mjs';
+import { begin, requireElevenLabs } from './narration.mjs';
 
 async function withMcp(work) {
   const proc = spawn('codex', ['app-server', '--listen', 'stdio://'], {
@@ -96,7 +96,7 @@ export async function searchVoices(search, selected = null) {
 
 export async function mcpSpeech(ctx, action, estimate) {
   const { config, mediaDir, w, script, id, store } = ctx;
-  check(!config.voice.voice_id.startsWith('local_'), 'Use attach for local recordings.');
+  requireElevenLabs(config.voice);
   const file = mediaDir + '/flow-' + id + '.json';
   return withMcp(async (invoke, tools) => {
     if (action === 'mcp-status') {

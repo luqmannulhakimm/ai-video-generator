@@ -72,6 +72,11 @@ test('installed dashboard shares local settings, memory, projects and range play
   });
   assert.equal((await send({ action: 'settings', revision, patch: { fps: 12 } })).status, 400);
   assert.equal(cli('settings').duration, 38);
+  await save({ action: 'settings', revision: (await state()).revision, patch: { voiceSource: 'browser' } });
+  assert.equal((await state()).narrator.name, 'Osman (Oropus)');
+  assert.equal(cli('settings').voice.voice_id, 'local_test');
+  cli('settings', 'voice-source', 'auto');
+  assert.equal((await state()).narrator.name, 'Test');
   await save({ action: 'memory', op: 'save', table: 'ideas', value: { topic: 'A short film' } });
   assert.equal(cli('ideas')[0].topic, 'A short film');
   await save({ action: 'actor', actor: { name: 'Test', appearance: 'Blue', makeDefault: true } });

@@ -29,7 +29,7 @@ For setup report missing assets, folders, Node, SQLite, Git, render probe and vo
 
 - **Video defaults** covers platform, language, width, height, fps and duration. Use even pixel dimensions, `best` for Auto or a positive number of seconds.
 - **Visual style** covers style, renderer, brand, palette, font, watermark and cta. Copy user-selected fonts and watermarks into `.buat-video/brand/` with unique names. Save paths relative to the studio.
-- **Voice & audio** covers voice, model, tone, music and sfx. Follow the voice checks below.
+- **Voice & audio** covers voiceSource, voice, model, tone, music and sfx. Follow the voice checks below.
 - **Production & exports** covers mode (`ask`, `approval`, `persistence`), creditLimit, subtitle (`burn`, `sidecar`, `off`), saveSrt, saveWav, saveCover, saveCaption and output. Use an output directory within the studio.
 - **Local studio** covers folder, diagnostics, repair, runtime, [backup and restore](memory.md). For a folder switch, check the new trusted root explicitly and keep its data separate.
 
@@ -40,6 +40,12 @@ Use Node.js 22.13+ with node:sqlite, Python 3.9+ with venv and pip, and Git for 
 JSON inputs use UTF-8 relative to the root, slash separators and unique names such as `.buat-video/requests/<uuid>.json`. Use file tools or `--input -` on stdin with argument arrays. Never interpolate user content into shell commands.
 
 ## Voice access
+
+Use `studio settings voice-source` to check the preference and append `auto`, `browser` or `elevenlabs` to change it for future videos. In chat offer **Auto**, **Online in browser** and **ElevenLabs only**. A specific choice for one video belongs in its start request. `studio check` shows the default `narrator` and available `onlineVoices` separately from the saved ElevenLabs selection.
+
+In Auto, when no ElevenLabs voice is available, offer the [browser workflow](online.md) before asking for account setup. For **Online in browser** skip ElevenLabs entirely. For **ElevenLabs only**, report unavailable access and offer connection help. A missing environment variable alone does not rule out MCP. Local recordings do not require an online provider.
+
+### ElevenLabs
 
 Use a read-only voice listing through the connected ElevenLabs tools such as creative_list_voices. Match the voice ID. If the host lacks these tools, try `studio mcp-verify` for the default or `studio mcp-verify SLUG` for a project. The dashboard's voice search and verification use the Codex CLI, a trusted workspace and an MCP server named elevenlabs. The optional command `studio mcp-search --input FILE` accepts {"search":"name or style"}. For a successful host check, record the actual result via `studio voice-verified --input FILE` with name and voice_id. A historic timestamp alone is not proof of current access.
 

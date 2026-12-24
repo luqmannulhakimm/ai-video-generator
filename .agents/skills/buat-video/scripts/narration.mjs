@@ -3,6 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
 import { check, checksum, hash, now, voice } from './workspace.mjs';
 import { render } from './runtime.mjs';
+import { onlinePlan, readTranscript } from './online.mjs';
+
+export function requireElevenLabs(selected) {
+  check(!selected.voice_id.startsWith('oropus_'), 'Use online-plan and online-attach for browser narration.');
+  check(!selected.voice_id.startsWith('local_'), 'Use attach for local recordings.');
+}
 
 const endpoint = 'https://api.elevenlabs.io/v1/';
 async function api(resource, body) {
@@ -21,7 +27,7 @@ async function api(resource, body) {
 
 export async function verifyAPI(store, value) {
   const id = voice(value).voice_id;
-  check(!id.startsWith('local_'), 'Local recordings do not use ElevenLabs.');
+  requireElevenLabs(value);
   const data = voice(await api('voices/' + encodeURIComponent(id)));
   check(id === data.voice_id, 'Voice ID mismatch.');
   store.recordVoice(data, 'api');
@@ -33,7 +39,7 @@ export function recordingKey(config, script) {
 
 export function begin(ctx, estimate) {
   const { w, store, slug, config, id, script } = ctx;
-  check(!config.voice.voice_id.startsWith('local_'), 'Use attach to select a local recording.');
+  requireElevenLabs(config.voice);
   const access = store.get('SELECT * FROM voices WHERE id=?', config.voice.voice_id);
   check(
     access?.verified && Date.now() - Date.parse(access.verified) < 3600000,
@@ -88,10 +94,30 @@ export function begin(ctx, estimate) {
   });
 }
 
+export function attachOnline(ctx, token, file, srt, confirmed) {
+  return ctx.store.transaction(() => {
+    const { w, script } = ctx;
+    check(token, 'Provide the token from online-plan.');
+    const plan = onlinePlan(ctx, null, token);
+    check(!plan.changeOfVoice || confirmed, 'Confirm the narrator change before importing with --confirmed.');
+    check(
+      file && srt && /\.srt$/i.test(srt),
+      'Provide --file AUDIO and --srt CAPTIONS.srt from the same take.',
+    );
+    const alignment = readTranscript(w.read(srt), script);
+    return saveRecording(ctx, file, plan.voice, alignment, true);
+  });
+}
+
 export function attach(ctx, file, record, alignment = null) {
-  const { w, store, slug, config, id, mediaDir } = ctx;
   const used = voice(record.voice);
-  check(used.voice_id === config.voice.voice_id, 'Narrator ID differs from the selected voice.');
+  check(used.voice_id === ctx.config.voice.voice_id, 'Narrator ID differs from the selected voice.');
+  check(!used.voice_id.startsWith('oropus_'), 'Use online-attach with the matching SRT.');
+  return saveRecording(ctx, file, used, alignment, record.existing === true);
+}
+
+function saveRecording(ctx, file, used, alignment, allowImport) {
+  const { w, store, slug, id, mediaDir } = ctx;
   const ext = extname(file).toLowerCase();
   check(['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg'].includes(ext), 'Unsupported audio format.');
   const target = mediaDir + '/original-' + id + ext,
@@ -104,11 +130,23 @@ export function attach(ctx, file, record, alignment = null) {
     if (w.has(row.file) && checksum(w.path(row.file)) === row.digest) return { reused: true, file: row.file };
   }
   check(
-    record.existing === true || row?.state === 'pending' || row?.state === 'ready',
+    allowImport || row?.state === 'pending' || row?.state === 'ready',
     'Run voice-begin before generating new speech.',
   );
   try {
     const info = render(w, 'record', { source, destination: w.path(temp) });
+    if (alignment?.type === 'srt') {
+      check(alignment.cues.at(-1).end <= Math.ceil(info.seconds * 1000), 'SRT ends after the audio.');
+      const speed = info.seconds / ctx.brief.seconds;
+      check(
+        speed >= 0.78 && speed <= 1.25,
+        'Recording is ' +
+          info.seconds.toFixed(2) +
+          's. Adjust the browser speech rate for a ' +
+          ctx.brief.seconds +
+          's video.',
+      );
+    }
     const digest = checksum(w.path(temp));
     if (w.has(target))
       check(checksum(w.path(target)) === digest, 'Original recording differs. Check the file first.');
@@ -133,6 +171,7 @@ export function attach(ctx, file, record, alignment = null) {
 
 export async function generate(ctx, estimate) {
   const { w, store, config, script, id, mediaDir, slug } = ctx;
+  requireElevenLabs(config.voice);
   const recorded = store.get('SELECT * FROM recordings WHERE slug=? AND id=?', slug, id);
   if (recorded?.state === 'ready') {
     check(

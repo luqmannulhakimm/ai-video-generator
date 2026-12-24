@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { workspace, resolveRoot, dbFile, source, home, hash, check } from './workspace.mjs';
 import { openStore } from './store.mjs';
 import { status } from './production.mjs';
+import { defaultNarrator, onlineVoices } from './online.mjs';
 import { defaultPort, identityFor, runningDashboards, trackDashboard } from './gui.mjs';
 
 const { values: opts } = parseArgs({
@@ -42,6 +43,7 @@ const types = {
   '.wav': 'audio/wav',
   '.srt': 'application/octet-stream',
   '.md': 'text/plain; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
@@ -112,7 +114,10 @@ let health;
 const files = new Map();
 function register(file, bytes) {
   const ext = extname(file).toLowerCase();
-  if (!['.mp4', '.png', '.wav', '.srt', '.md', '.jpg', '.jpeg', '.webp'].includes(ext) || !w.has(file))
+  if (
+    !['.mp4', '.png', '.wav', '.srt', '.md', '.txt', '.jpg', '.jpeg', '.webp'].includes(ext) ||
+    !w.has(file)
+  )
     return null;
   const id = hash(identity, file);
   files.set(id, file);
@@ -161,6 +166,8 @@ async function state() {
     return {
       root,
       settings,
+      narrator: defaultNarrator(settings),
+      onlineVoices: onlineVoices(settings.language),
       missing,
       projects,
       actors,

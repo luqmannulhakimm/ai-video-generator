@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import wave
 
 from PIL import Image, ImageFont, ImageStat
@@ -72,6 +73,29 @@ def stamp(ms):
 
 
 def cues(scenes, alignment, speed, duration):
+    if alignment and alignment.get("type") == "srt":
+        # Keep the provider's phrase boundaries and pauses when retiming the audio.
+        phrases = alignment["cues"]
+        spoken = unicodedata.normalize("NFC", " ".join(s["vo"] for s in scenes))
+        require(" ".join(p["text"] for p in phrases).split() == spoken.split(),
+                "SRT text differs from narration.")
+        subtitles = []
+        for phrase in phrases:
+            terms = phrase["text"].split()
+            a = round(phrase["start"] / speed)
+            b = min(duration, round(phrase["end"] / speed))
+            require(terms and 0 <= a < b <= duration and (not subtitles or subtitles[-1][1] <= a),
+                    "Check SRT timing and recording duration.")
+            # Divide long phrases evenly into short lines within the measured interval.
+            groups = math.ceil(len(terms) / 5)
+            for i in range(groups):
+                start = round(len(terms) * i / groups)
+                end = round(len(terms) * (i + 1) / groups)
+                left = a + round((b-a) * start / len(terms))
+                right = a + round((b-a) * end / len(terms))
+                require(left < right, "SRT interval too short.")
+                subtitles.append((left, right, " ".join(terms[start:end])))
+        return subtitles
     words = []
     if alignment:
         chars = "".join(alignment["characters"])
@@ -118,8 +142,9 @@ def prepare(job):
     lines = cues(job["scenes"], job.get("alignment"), speed, target*1000)
     srt = "".join(f"{i+1}\n{stamp(a)} --> {stamp(b)}\n{text}\n\n" for i, (a,b,text) in enumerate(lines))
     (folder / "subs.srt").write_text(srt, encoding="utf-8")
+    timing = job["alignment"].get("type", "alignment") if job.get("alignment") else "storyboard"
     return {"recorded": original, "seconds": target, "speed": speed, "volume": volume,
-            "captions": len(lines), "timing": "alignment" if job.get("alignment") else "storyboard"}
+            "captions": len(lines), "timing": timing}
 
 
 def scene(job):

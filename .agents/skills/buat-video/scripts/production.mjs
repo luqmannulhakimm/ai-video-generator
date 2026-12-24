@@ -95,6 +95,7 @@ export function status(w, store, slug) {
     ...review,
     storyboard: 'approved',
     voice: config.voice,
+    actualVoice: recording?.voice,
     character: config.actor?.name ?? null,
   };
   if (run?.state === 'exported') {
@@ -256,6 +257,16 @@ export function makeExport(ctx) {
       voice: voiceName,
       cover: w.has(cover) ? w.path(cover) : null,
     });
+    if (
+      config.saveSrt &&
+      w.has(recording.file + '.json') &&
+      w.json(recording.file + '.json').type === 'srt'
+    ) {
+      const suffix = /^(bm|ms|malay|bahasa melayu|bahasa malaysia)/i.test(config.language)
+        ? 'Transkrip'
+        : 'Transcript';
+      w.write(staging + '/' + name + ' - ' + suffix + '.txt', ctx.script + '\n');
+    }
     if (config.saveCaption)
       w.write(
         staging +
