@@ -15,6 +15,7 @@ import {
 } from './workspace.mjs';
 import { defaults, openStore } from './store.mjs';
 import { hasDesktop, openDashboard, stopDashboards } from './gui.mjs';
+import { updateSkill } from './update.mjs';
 import { start, story } from './story.mjs';
 import { installRuntime, probe } from './runtime.mjs';
 import { attach, attachOnline, begin, generate, requireElevenLabs, verifyAPI } from './narration.mjs';
@@ -28,6 +29,7 @@ const options = Object.fromEntries(
 options.confirmed = { type: 'boolean' };
 options.cli = { type: 'boolean' };
 options.gui = { type: 'boolean' };
+options.check = { type: 'boolean' };
 const production = ['Create video', 'Resume project'];
 const menus = {
   home: [...production, 'Project history', 'Characters', 'Memory', 'Settings', 'Open dashboard (localhost)'],
@@ -42,6 +44,7 @@ const menus = {
     'Production & exports',
     'Local studio',
     'GUI (localhost)',
+    'Update skill',
   ],
   gui: ['Open dashboard once', 'Enable GUI', 'Disable GUI'],
   style: ['Art direction', 'Brand & colors', 'Font & watermark', 'Closing line'],
@@ -86,6 +89,17 @@ async function main() {
     values: flags,
     positionals: [action = 'menu', key, arg],
   } = parseArgs({ options, allowPositionals: true });
+  if (action === 'update') {
+    check(
+      key == null && Object.keys(flags).every((k) => ['check', 'root'].includes(k)),
+      'Use update [--check].',
+    );
+    return updateSkill(flags.check, async () => {
+      const w = workspace(resolveRoot(flags.root));
+      if (w.has(dbFile)) await stopDashboards(w);
+    });
+  }
+  check(!flags.check, 'Use --check with update.');
   const root = resolveRoot(flags.root),
     w = workspace(root),
     info = preflight();

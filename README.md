@@ -27,6 +27,8 @@ node install.mjs --root "../Video Studio"
 | Prompt | Result |
 | --- | --- |
 | `$buat-video` | Create or resume a video, browse projects, manage characters, memory and settings, or open localhost. |
+| `$buat-video update` | Check GitHub and install the latest skill in chat. |
+| `$buat-video update --check` | Check for an update without installing it. |
 | `$buat-video history` | Browse projects and find exports in the current interface. |
 | `$buat-video cli` | Use chat menus for this interaction, even if GUI startup is enabled. |
 | `$buat-video settings gui on` | Enable automatic dashboard startup for this studio and open it on a desktop. |
@@ -108,26 +110,29 @@ Companion files are optional. Malay exports use localized cover and caption name
 
 The package includes code, documentation and tests. Each user supplies their own accounts, settings and content. Local storage is separate from requests sent to Codex, search tools and voice providers. Keep studios outside shared repositories. Only use trusted studio directories on a trusted machine. The local server has no user login. Do not expose or proxy it to a network.
 
-## Update and test
+## Update in Codex
 
-The installer copies the package to `$CODEX_HOME/skills/buat-video` or `~/.codex/skills/buat-video`. Use `--dest` for an alternate installation. For project-only use, open the clone in Codex with its bundled skill.
+Type **`$buat-video update`** in chat or Codex CLI. Codex checks the latest commit on [GitHub main](https://github.com/luqmannulhakimm/ai-video-generator/tree/main) and applies it if needed. Use **`$buat-video update --check`** to preview availability. Both commands require Git and internet access. They work before studio setup.
 
-Stop any running dashboard and open a terminal in the repository on `main`. For the bundled project skill, pull the latest changes and start a new Codex session.
+Only the copy handling the command updates. All studios using that copy get the new version. The updater keeps studio settings, projects, memory and exports in place. It stops the current studio's dashboard when applying an update and keeps the startup preference. Open a fresh Codex session after an update.
+
+- **Installed skill** — The updater downloads the official package, checks its files, and backs up the previous copy before replacing it. This works for `$CODEX_HOME/skills/buat-video`, `~/.codex/skills/buat-video` and custom `--dest` paths, even if you deleted the original clone.
+- **Bundled skill** — When you use the skill inside the official repository, the updater fast-forwards that checkout on `main`. Local edits, a different origin or conflicting commits stop the update. Previous versions remain available in Git.
+
+### Older copies
+
+If your copy predates the update command, paste this request into Codex once.
+
+> Upgrade my active buat-video skill from the main branch of https://github.com/luqmannulhakimm/ai-video-generator. If it is bundled in the official clone, fast-forward that clean checkout. For a separate installation, use the latest installer with --update and --dest pointing to the current skill folder. Preserve local edits, settings and projects.
+
+For a manual update, run `git pull --ff-only` from the repository on `main`. For a separate installation, also run `node install.mjs --update` with the original `--dest` if you used a custom path.
+
+## Tests
+
+Run the tests from the clone with
 
 ```sh
-git pull --ff-only
-```
-
-If you installed the skill separately with `install.mjs`, also run the installer from the updated repository. Reuse your original `--dest` if you chose a custom installation path.
-
-```sh
-node install.mjs --update
-```
-
-The installer backs up the previous skill and leaves your studio data in place. Reopen your studio in a new Codex session. To run tests from the clone use
-
-```sh
-node --test tests/dashboard.test.mjs tests/studio.test.mjs
+node --test tests/dashboard.test.mjs tests/studio.test.mjs tests/update.test.mjs
 ```
 
 For full offline media tests set `BUAT_VIDEO_PYTHON` to the absolute path of the prepared Python interpreter and `STUDIO_MEDIA_TESTS` to `1` first. Tests create temporary studios and use synthetic audio. They never call paid voice generation.

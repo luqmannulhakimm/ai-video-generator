@@ -6,8 +6,10 @@ import { check, dbFile, hash, home } from './workspace.mjs';
 export const defaultPort = 4317;
 const dashboard = fileURLToPath(new URL('dashboard.mjs', import.meta.url));
 const legacyEntry = fileURLToPath(new URL('studio.mjs', import.meta.url));
-// The clone and an installed copy can manage the same studio.
-export const identityFor = (w) => hash('buat-video', w.root);
+// A dashboard started with an explicit path and an updater using cwd can see
+// different spellings of the same folder (e.g. /var and /private/var on macOS).
+export const identityFor = (w) =>
+  hash('buat-video', fs.existsSync(w.root) ? fs.realpathSync.native(w.root) : w.root);
 
 export function hasDesktop(env = process.env, platform = process.platform) {
   if (env.SSH_CONNECTION || env.SSH_TTY || env.SSH_CLIENT || env.CI) return false;
@@ -34,7 +36,11 @@ async function matches(url, w) {
     if (!res.ok) return false;
     const { identity } = await res.json();
     // Older dashboards included their skill installation path in the ID.
-    return identity === identityFor(w) || identity === hash(w.root, legacyEntry);
+    return (
+      identity === identityFor(w) ||
+      identity === hash('buat-video', w.root) ||
+      identity === hash(w.root, legacyEntry)
+    );
   } catch {
     return false;
   }

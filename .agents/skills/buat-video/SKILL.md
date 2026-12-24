@@ -1,6 +1,6 @@
 ---
 name: buat-video
-description: "AI Video Generator for Codex. Create or resume videos, find topics, narrate with ElevenLabs or online browser voices, and export an MP4 with subtitles. Manage the studio in chat, CLI or an optional localhost dashboard. Also responds to buat video, cari topik, sambung projek and setup."
+description: "AI Video Generator for Codex. Create or resume videos, find topics, narrate with ElevenLabs or online browser voices, and export an MP4 with subtitles. Manage the studio in chat, CLI or an optional localhost dashboard. Update this skill from GitHub with $buat-video update. Also responds to buat video, cari topik, sambung projek and setup."
 ---
 
 # AI Video Generator
@@ -9,7 +9,14 @@ Use English for navigation, questions, progress reports and delivery unless the 
 
 ## Entry
 
-Run `node "<skill directory>/scripts/studio.mjs" check` from the user's working directory. Below, `studio` means this command without `check`. Pass `--root "<folder>"` on each command if the user gave a root. Keep the package and studio data separate. Never show credentials or ask users to edit JSON.
+Run `node "<skill directory>/scripts/studio.mjs"` from the user's working directory, using the directory containing this SKILL.md. Below, `studio` means this command. Pass `--root "<folder>"` if the user gave a root. Keep the package and studio data separate. Never show credentials or ask users to edit JSON.
+
+Handle **$buat-video update**, **Update skill** or **kemas kini skill** before studio setup. Run `studio update` directly to check GitHub main and apply the update to this copy. For **$buat-video update --check** or a request to check only, run `studio update --check`. Skip menus, localhost startup and video creation. Requests to edit a video or change the updater itself are separate tasks.
+
+- Report `current`, `available` or `updated` with the short commit ID from `latest`. After an update, give the backup location if returned, reload this SKILL.md and suggest opening a fresh Codex session for the new version.
+- If the command fails, report the specific blocker. Preserve local edits and other installations. Never force a checkout, discard commits or substitute another source.
+
+For all other studio requests start with `studio check`.
 
 Follow [Setup](references/setup.md) for first use or missing folders. Obtain the root once and preserve the original request. For direct video prompts, resume, topic discovery, specific edits or status checks go straight to the task in chat. Skip dashboard startup and the home picker. Respect planning, script only, storyboard only and skill-edit scopes. Never start paid generation for these.
 

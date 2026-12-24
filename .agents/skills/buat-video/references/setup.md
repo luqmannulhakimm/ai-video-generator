@@ -32,6 +32,7 @@ For setup report missing assets, folders, Node, SQLite, Git, render probe and vo
 - **Voice & audio** covers voiceSource, voice, model, tone, music and sfx. Follow the voice checks below.
 - **Production & exports** covers mode (`ask`, `approval`, `persistence`), creditLimit, subtitle (`burn`, `sidecar`, `off`), saveSrt, saveWav, saveCover, saveCaption and output. Use an output directory within the studio.
 - **Local studio** covers folder, diagnostics, repair, runtime, [backup and restore](memory.md). For a folder switch, check the new trusted root explicitly and keep its data separate.
+- **Update skill** runs the update route in SKILL.md. The command applies to the active skill across studios that use that copy. It keeps the GUI preference and stops the current studio's dashboard when applying an update.
 
 ## Runtime
 

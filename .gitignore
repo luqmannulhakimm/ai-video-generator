@@ -10,6 +10,7 @@
 !/.agents/skills/buat-video/
 /.agents/skills/buat-video/*
 !/.agents/skills/buat-video/SKILL.md
+!/.agents/skills/buat-video/manifest.json
 !/.agents/skills/buat-video/agents/
 !/.agents/skills/buat-video/references/
 !/.agents/skills/buat-video/scripts/
