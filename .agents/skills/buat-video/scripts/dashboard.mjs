@@ -29,15 +29,15 @@ check(Number.isInteger(port) && port >= 0 && port <= 65535, 'Invalid port.');
 check(w.has(dbFile) || opts.root?.trim(), 'Choose a studio folder with --root "path".');
 const entry = fileURLToPath(new URL('studio.mjs', import.meta.url));
 const assets = new Map(
-  ['index.html', 'app.js', 'style.css', 'wave.js', 'icons.js'].map((name) => [
-    '/' + name,
-    new URL('../dashboard/' + name, import.meta.url),
-  ]),
+  ['index.html', 'app.js', 'style.css', 'icons.js', 'inter-tight.woff2', 'inter-tight-license.txt'].map(
+    (name) => ['/' + name, new URL('../dashboard/' + name, import.meta.url)],
+  ),
 );
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
   '.css': 'text/css',
+  '.woff2': 'font/woff2',
   '.mp4': 'video/mp4',
   '.png': 'image/png',
   '.wav': 'audio/wav',

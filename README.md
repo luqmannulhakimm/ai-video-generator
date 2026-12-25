@@ -59,7 +59,7 @@ For a foreground dashboard run `node dashboard.mjs --root "../Video Studio" --op
 
 | Page | Controls |
 | --- | --- |
-| Overview | Active style, narrator, video language, review mode, recent exports and unfinished projects |
+| Overview | Build a prompt with **New video**, browse recent exports and unfinished projects, or change the style, narrator, language and review mode |
 | Project history | Search, filter, play video, download files, open folders and copy chat prompts |
 | Characters | Save appearance and image references, edit versions and select a default |
 | Memory | Manage persistent preferences and saved ideas, export JSON and reset categories |

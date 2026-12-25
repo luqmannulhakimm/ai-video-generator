@@ -48,4 +48,4 @@ export function icon(name, size = 18) {
   );
 }
 export const mark =
-  '<svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><path fill="#ff7337" d="M3 7Q3 0 10 4L32 16Q36 18 32 21L10 33Q3 36 3 29L20 19Q22 18 20 17Z"/><path fill="#ff4e1e" d="M3 11 15 18 3 25Z"/></svg>';
+  '<svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><path fill="#284de5" d="M3 7Q3 0 10 4L32 16Q36 18 32 21L10 33Q3 36 3 29L20 19Q22 18 20 17Z"/><path fill="#72aaff" d="M3 11 15 18 3 25Z"/></svg>';

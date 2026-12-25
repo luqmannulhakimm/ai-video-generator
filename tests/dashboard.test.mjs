@@ -50,8 +50,16 @@ test('installed dashboard shares local settings, memory, projects and range play
   };
   const cli = (...args) =>
     JSON.parse(execFileSync(process.execPath, [entry, ...args, '--root', root], { encoding: 'utf8' }));
-  for (const path of ['', 'app.js', 'icons.js', 'wave.js', 'style.css'])
+  for (const path of ['', 'app.js', 'icons.js', 'style.css', 'inter-tight-license.txt'])
     assert.equal((await fetch(url + path)).status, 200);
+  const font = await fetch(url + 'inter-tight.woff2');
+  assert.equal(font.headers.get('content-type'), 'font/woff2');
+  assert.equal(
+    Buffer.from(await font.arrayBuffer())
+      .subarray(0, 4)
+      .toString(),
+    'wOF2',
+  );
   assert.equal((await state()).setupRequired, true);
   assert.equal((await send({ action: 'setup' }, { Origin: 'https://example.org' })).status, 403);
   assert.equal((await send({ action: 'setup' }, { 'X-Studio': '' })).status, 404);
