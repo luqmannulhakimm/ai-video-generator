@@ -61,7 +61,7 @@ For a foreground dashboard run `node dashboard.mjs --root "../Video Studio" --op
 
 | Page | Controls |
 | --- | --- |
-| Overview | Build a prompt with **New video**, browse recent exports and unfinished projects, or change the style, narrator, language and review mode |
+| Overview | Enter a topic, pick a visual style, platform and narrator, then select **Copy prompt**. Browse recent exports and unfinished projects below. |
 | Project history | Search, filter, play video, download files, open folders and copy chat prompts |
 | Characters | Save appearance and image references, edit versions and select a default |
 | Memory | Manage persistent preferences and saved ideas, export JSON and reset categories |
@@ -69,7 +69,9 @@ For a foreground dashboard run `node dashboard.mjs --root "../Video Studio" --op
 | Voice & audio | Search and verify a narrator, choose a model, tone, music and effects |
 | Settings | Change format, language, duration, workflow, spending limit, exports and studio folder. Check tools, repair missing folders and back up SQLite. |
 
-Use **Ctrl+K** or **⌘K** to find a project. Defaults apply to new projects. Existing projects keep their snapshots. Reload the dashboard after changes from chat. A studio switch opens a separate workspace. Use that folder in Codex as well.
+Hover over a sidebar icon or focus it with the keyboard to see its label. On smaller screens, use **More** in the bottom bar for the full menu. Use **Ctrl+K** or **⌘K** to find a project.
+
+Paste the copied prompt into Codex in your studio folder. The three choices in the prompt apply to that video only. To change defaults for future projects, use **Visual style**, **Voice & audio** or **Settings**. Existing projects keep their snapshots. Reload the dashboard after changes from chat. A studio switch opens a separate workspace. Use that folder in Codex as well.
 
 ## Voice and rendering
 

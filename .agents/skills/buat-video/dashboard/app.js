@@ -79,48 +79,31 @@ async function api(body) {
   if (!r.ok) throw Error(v.error);
   return v;
 }
-function navigation(compact = false) {
-  const items = ['overview', 'history', 'characters', 'memory', 'style', 'voice'];
-  if (compact) items.push('settings');
-  return (
-    '<nav aria-label="Studio">' +
-    items
-      .map(
-        (key) =>
-          '<a href="#' +
-          key +
-          '" ' +
-          (page === key ? 'aria-current="page"' : '') +
-          '>' +
-          (compact || key === 'overview' ? i(key, 17) : '') +
-          (key === 'history' ? 'Projects' : pages[key]) +
-          '</a>',
-      )
-      .join('') +
-    '</nav>'
-  );
+function navLink(key) {
+  const label = key === 'history' ? 'Projects' : pages[key];
+  return `<a href="#${key}" aria-label="${label}" ${page === key ? 'aria-current="page"' : ''}>
+      ${i(key === 'history' ? 'folder' : key, 28)}<span>${label}</span>
+    </a>`;
+}
+function navigation(menu = false) {
+  const links = ['overview', 'history', 'characters', 'memory', 'style', 'voice'].map(navLink).join('');
+  if (menu) return `<nav aria-label="Studio pages">${links}${navLink('settings')}</nav>`;
+  return `<nav aria-label="Studio">
+    <a class="brand" aria-label="AI Video Generator" href="#overview">${mark}</a>
+    <button class="search" aria-label="Search projects" data-do="search">${i('search', 27)}<span>Search</span></button>
+    ${links}
+    <button class="commands" aria-label="Chat commands" data-do="help">${i('chat', 27)}</button>
+    ${navLink('settings')}
+    <button class="menu-button" data-do="toggle" aria-haspopup="dialog">${i('more', 26)}<span>More</span></button>
+  </nav>`;
 }
 function frame() {
-  $('header').innerHTML =
-    '<a class="brand" href="#overview">' +
-    mark +
-    'AI Video Generator</a>' +
-    navigation() +
-    '<div class="actions">' +
-    tiny('Search projects', 'search', 'search') +
-    '<a class="accent settings-link" href="#settings" ' +
-    (page === 'settings' ? 'aria-current="page"' : '') +
-    '>Settings' +
-    i('arrow', 16) +
-    '</a>' +
-    button('Menu', 'toggle', 'panel', 'menu-button accent') +
-    '</div>';
+  $('#sidebar').innerHTML = navigation();
   $('footer').innerHTML =
     '<a class="workspace" href="#settings"><em></em>Local studio<span>' +
     esc(filename(data.root)) +
     '</span></a><div class="actions">' +
     button('Open output', 'reveal', 'folder', 'plain') +
-    button('Chat commands', 'help', 'chat', 'plain') +
     tiny('Refresh studio', 'refresh', 'refresh') +
     '</div>';
 }
@@ -135,46 +118,39 @@ function head(title, desc = '', action = '') {
     '</div>'
   );
 }
-function hero(ready) {
-  const spec = (label, target) => '<a href="#' + target + '">' + i('check', 18) + esc(label) + '</a>';
-  const gallery = ready.length
-    ? '<div class="reel"><div class="row"><h2>Recent exports</h2>' +
-      '<a class="more" href="#history">View all projects ' +
-      i('arrow', 16) +
-      '</a></div><div class="grid posters">' +
-      ready.slice(0, 5).map(project).join('') +
-      '</div></div>'
-    : '';
-  return (
-    '<section class="hero"><div class="hero-copy"><small>Local video studio</small>' +
-    '<h1>Start with an idea.<br><span>Make it a video.</span></h1>' +
-    '<p>Choose a style and a voice, then copy your video prompt into Codex.</p>' +
-    '<div class="specs">' +
-    spec(styleName(), 'style') +
-    spec(s.platform, 'settings') +
-    spec(s.width + ' × ' + s.height + ' · ' + s.fps + ' fps', 'settings') +
-    '</div><button class="accent create" data-do="create">New video' +
-    i('arrow', 17) +
-    '</button></div>' +
-    gallery +
-    '</section>'
-  );
+const platforms = ['TikTok 9:16', 'YouTube 16:9', 'Reels 9:16', 'Shorts 9:16'];
+// Keep unfinished prompts in this tab. Only the settings pages change studio defaults.
+const draft = {};
+function narrators() {
+  const voices = new Map();
+  if (!data.narrator) voices.set('', 'Studio default');
+  for (const voice of [data.narrator, s.voice, ...data.onlineVoices.map((v) => v.voice)]) {
+    if (voice) voices.set(voice.voice_id, voice.name);
+  }
+  for (const { id, name } of data.voices) voices.set(id, name);
+  return voices;
 }
-function createPrompt() {
-  modal(
-    'New video',
-    '<form id="compose"><label>What’s your video about?' +
-      '<textarea name="topic" rows="4" placeholder="Explain why ice floats on water…" maxlength="2000" required></textarea></label>' +
-      '<p>' +
-      [s.platform, s.language, styleName(), voiceName(data.narrator?.name)].map(esc).join(' · ') +
-      '</p><p>Paste the prompt into Codex in this studio folder to start your video.</p>' +
-      '<div class="controls">' +
-      button('Cancel', 'close') +
-      '<button type="submit" class="accent">' +
-      i('copy', 16) +
-      'Copy prompt</button></div></form>',
-  );
-  $('#compose textarea').focus();
+function composer() {
+  const example = data.onlineVoices.some((voice) => voice.locale === 'ms-MY')
+    ? 'Kenapa langit bertukar warna waktu senja?'
+    : 'Why does the sky change color at sunset?';
+  const voices = narrators();
+  const choices = (current, options) => [...new Set([current, ...options])];
+  return `<section class="intro">
+    <div class="dots" aria-hidden="true">${i('point', 12).repeat(4)}</div>
+    <small>AI Video Generator</small>
+    <h1 id="question">What’s your <span>video</span> about?</h1>
+    <form id="compose">
+      <textarea name="topic" rows="2" aria-labelledby="question" placeholder="${example}" maxlength="2000" required>${esc(draft.topic)}</textarea>
+      <div class="prompt-tools">
+        ${select('Visual style', 'style', draft.style ?? styleName(), choices(styleName(), styles), { icon: 'video' })}
+        ${select('Platform', 'platform', draft.platform ?? s.platform, choices(s.platform, platforms), { icon: 'mobile' })}
+        ${select('Narrator', 'narrator', draft.narrator ?? data.narrator?.voice_id ?? '', [...voices], { icon: 'voice', short: voiceName })}
+        <button type="submit" class="accent">${i('copy', 24)}Copy prompt</button>
+      </div>
+    </form>
+    <p>Paste your prompt into Codex to start the video.</p>
+  </section>`;
 }
 function project(p) {
   const movie = asset(p, '.mp4'),
@@ -204,7 +180,7 @@ function project(p) {
 function empty(title, desc, ctrl = '') {
   return (
     '<section class="empty"><b class="tile">' +
-    i(page === 'overview' ? 'film' : page, 24) +
+    i(page === 'history' ? 'folder' : page === 'overview' ? 'film' : page, 24) +
     '</b><h3>' +
     esc(title) +
     '</h3><p>' +
@@ -216,16 +192,13 @@ function empty(title, desc, ctrl = '') {
 }
 function overview() {
   const ready = data.projects.filter((p) => p.stage === 'exported');
-  const shortcut = (key) =>
-    '<a href="#' +
-    key +
-    '" aria-label="' +
-    pages[key] +
-    '" title="' +
-    pages[key] +
-    '">' +
-    i(key, 20) +
-    '</a>';
+  const gallery = ready.length
+    ? `<section class="reel">
+        <div class="row"><h2>Recent exports</h2>
+          <a class="more" href="#history">View all projects ${i('arrow', 21)}</a></div>
+        <div class="grid posters">${ready.slice(0, 5).map(project).join('')}</div>
+      </section>`
+    : '';
   const quick = (ico, label, val, go) =>
     '<button class="quick ' +
     ico +
@@ -244,7 +217,8 @@ function overview() {
     (data.missing.length
       ? '<p class="alert">Some folders are missing. <a href="#settings">Repair in Settings</a></p>'
       : '') +
-    hero(ready) +
+    composer() +
+    gallery +
     (data.projects.some((p) => p.stage !== 'exported')
       ? '<section class="surface"><div class="row"><h2>In progress</h2>' +
         '<a href="#history" class="more">Project history ' +
@@ -256,7 +230,7 @@ function overview() {
           .join('') +
         '</section>'
       : '') +
-    '<section class="surface defaults"><small>Configuration</small><h2>Studio <span>defaults.</span></h2>' +
+    '<section class="surface defaults"><h2>Studio defaults</h2>' +
     '<div class="quick-grid">' +
     quick('voice', 'Narrator', voiceName(data.narrator?.name), 'voice') +
     quick(
@@ -266,11 +240,7 @@ function overview() {
       'settings',
     ) +
     quick('workflow', 'Production mode', mode(), 'settings') +
-    '</div></section><nav class="dock" aria-label="Studio shortcuts">' +
-    shortcut('overview') +
-    '<div>' +
-    ['history', 'style', 'voice', 'settings'].map(shortcut).join('') +
-    '</div></nav>'
+    '</div></section>'
   );
 }
 function history() {
@@ -288,7 +258,7 @@ function history() {
   );
 }
 function applyFilter() {
-  const q = $('#filter').value.toLowerCase();
+  const q = $('#filter').value.trim().toLowerCase();
   const list = data.projects.filter(
     (p) =>
       (filter === 'All' || (filter === 'Exported') === (p.stage === 'exported')) &&
@@ -388,7 +358,7 @@ function input(label, key, value = '', type = 'text', attrs = '') {
   );
 }
 // Fixed choices submit an ID. Language and platform also accept free text.
-function select(label, key, value, options, editable = false) {
+function select(label, key, value, options, { editable = false, icon, short } = {}) {
   const items = options.map((item) => (Array.isArray(item) ? item : [item, item]));
   const selected = items.find(([val]) => String(val) === String(value)) ?? (editable ? [value] : items[0]);
   const id = 'pick-' + key;
@@ -396,11 +366,11 @@ function select(label, key, value, options, editable = false) {
   const control = editable
     ? `<input ${attrs} name="${key}" value="${esc(value)}" autocomplete="off" aria-autocomplete="list" required>`
     : `<input type="hidden" name="${key}" value="${esc(selected[0])}">
-       <button type="button" ${attrs}><span>${esc(selected[1])}</span></button>`;
+       <button type="button" ${attrs}>${icon ? i(icon, 25) : ''}<span>${esc(short ? short(selected[1]) : selected[1])}</span></button>`;
   const rows = items
     .map(
       ([val, name], index) =>
-        `<div id="${id}-${index}" role="option" data-value="${esc(val)}" aria-selected="${val === selected[0]}">
+        `<div id="${id}-${index}" role="option" data-value="${esc(val)}" ${short ? `data-short="${esc(short(name))}"` : ''} aria-selected="${val === selected[0]}">
        <span>${esc(name)}</span>${i('check', 16)}
      </div>`,
     )
@@ -419,7 +389,8 @@ function setChoice(field, value) {
     const selected = item.dataset.value === field.value;
     item.setAttribute('aria-selected', String(selected));
     if (selected && field.type === 'hidden')
-      picker.querySelector('button span').textContent = item.firstElementChild.textContent;
+      picker.querySelector('button span').textContent =
+        item.dataset.short || item.firstElementChild.textContent;
   }
 }
 
@@ -453,7 +424,8 @@ function positionChoices() {
   const bounds = control.closest('dialog')?.getBoundingClientRect();
   const viewport = window.visualViewport;
   const top = viewport?.offsetTop ?? 0;
-  const bottom = top + (viewport?.height ?? innerHeight);
+  const dock = $('#sidebar').getBoundingClientRect();
+  const bottom = Math.min(top + (viewport?.height ?? innerHeight), dock.top > 0 ? dock.top : Infinity);
   const bar = control.form.querySelector(':scope > .controls');
   const above = rect.top - Math.max(top, bounds?.top ?? top) - 16;
   const below =
@@ -509,6 +481,8 @@ document.addEventListener('click', (event) => {
   else openChoices(control);
 });
 document.addEventListener('input', ({ target }) => {
+  if (target.id === 'filter') applyFilter();
+  if (target.form?.id === 'compose' && target.name === 'topic') draft.topic = target.value;
   if (target.matches('.picker input[role=combobox]')) {
     setChoice(target, target.value);
     openChoices(target, target.value.trim().toLowerCase());
@@ -653,15 +627,9 @@ function settings() {
             'language',
             s.language,
             ['BM Malaysia', 'English', 'Bahasa Indonesia', 'Spanish'],
-            true,
+            { editable: true },
           ) +
-            select(
-              'Platform',
-              'platform',
-              s.platform,
-              ['TikTok 9:16', 'YouTube 16:9', 'Reels 9:16', 'Shorts 9:16'],
-              true,
-            ) +
+            select('Platform', 'platform', s.platform, platforms, { editable: true }) +
             input('Width in pixels', 'width', s.width, 'number', 'step=2 min=64 required') +
             input('Height in pixels', 'height', s.height, 'number', 'step=2 min=64 required') +
             input('Frame rate', 'fps', s.fps, 'number', 'min=1 max=120 required') +
@@ -963,9 +931,18 @@ function search() {
   };
   $('#query').oninput();
 }
-async function copy(text) {
-  await navigator.clipboard.writeText(text);
-  toast('Copied to clipboard');
+async function copy(text, message = 'Copied to clipboard') {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(message);
+  } catch {
+    modal(
+      'Copy manually',
+      `<label>Clipboard access is unavailable. Select and copy the text below.
+      <textarea readonly rows="5">${esc(text)}</textarea></label>`,
+    );
+    $('dialog textarea').select();
+  }
 }
 function setVoice(v) {
   for (const k of ['name', 'voice_id']) $('#settings').elements[k].value = v?.[k] || '';
@@ -999,8 +976,6 @@ async function act(action) {
       return;
     case 'toggle':
       return modal('Studio menu', navigation(true) + button('Chat commands', 'help', 'chat', 'plain'));
-    case 'create':
-      return createPrompt();
     case 'close':
       dialog.close();
       return;
@@ -1167,11 +1142,23 @@ async function send(form) {
   for (const box of form.querySelectorAll('[type=checkbox]')) v[box.name] = box.checked;
   const id = form.dataset.id;
   if (form.id === 'compose') {
-    if (!v.topic) throw Error('Enter a topic for your video.');
-    await navigator.clipboard.writeText('$create-video Create a video about ' + v.topic);
-    dialog.close();
-    toast('Prompt copied. Paste it into Codex chat.');
-    return;
+    if (!v.topic) {
+      form.elements.topic.focus();
+      throw Error('Enter a topic for your video.');
+    }
+    const voice = narrators().get(v.narrator);
+    return copy(
+      [
+        '$create-video Create a video about ' + v.topic,
+        'Visual style: ' + v.style,
+        'Platform: ' + v.platform,
+        'Language: ' + s.language,
+        v.narrator && voice ? 'Narrator: ' + voice : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      'Prompt copied. Paste it into Codex chat.',
+    );
   }
   if (form.id === 'switch') {
     const next = await api({ action: 'switch', trusted: true, root: v.root });
@@ -1277,6 +1264,10 @@ document.addEventListener('submit', (e) => {
   perform(() => send(e.target));
 });
 document.addEventListener('change', (e) => {
+  if (e.target.form?.id === 'compose') {
+    draft[e.target.name] = e.target.value;
+    return;
+  }
   if (e.target.name === 'version') {
     actor($('#actor').dataset.id, Number(e.target.value));
     $('#pick-version').focus({ preventScroll: true });
