@@ -4,7 +4,9 @@ import { dirname, join } from 'node:path';
 import { check, workspace } from './workspace.mjs';
 
 export const receipt = '.installation.json';
-const name = /^name:\s*buat-video\s*$/m;
+const name = /^---\r?\nname:[ \t]*(?:create-video|buat-video)[ \t]*\r?\n/;
+const command = 'references/SKILL.md';
+const metadata = 'agents/create-video.yaml';
 
 // Validate the incoming list as data. An older updater can install newly added files.
 export function packageFiles(manifest, description) {
@@ -18,7 +20,7 @@ export function packageFiles(manifest, description) {
         'scripts/package.mjs',
         'scripts/workspace.mjs',
       ].every((p) => manifest.includes(p)),
-    'Incomplete buat-video package.',
+    'Incomplete create-video package.',
   );
   const names = new Set(['manifest.json']);
   for (const file of manifest) {
@@ -33,18 +35,39 @@ export function packageFiles(manifest, description) {
   return names;
 }
 
-export function readPackage(dir) {
+// Pre-rename updaters require the original directory and the old name at its root.
+// That layout exposes both commands. New installations only need create-video.
+function standaloneFiles(files) {
+  const primary = files.get(command)?.toString('utf8');
+  check(primary && files.has(metadata), 'Missing create-video entry point.');
+  files.set('SKILL.md', Buffer.from(primary.replaceAll('](./', '](references/')));
+  files.set('agents/openai.yaml', files.get(metadata));
+  files.delete(command);
+  files.delete(metadata);
+  const manifest = [...files.keys()].filter((p) => p !== 'manifest.json');
+  files.set('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2) + '\n'));
+}
+
+export function readPackage(dir, { standalone = false } = {}) {
   const source = workspace(dir);
   const files = new Map();
-  const digest = createHash('sha256');
   for (const file of packageFiles(source.json('manifest.json'), source.read('SKILL.md'))) {
     const path = source.path(file);
     check(fs.lstatSync(path).isFile(), 'Check file ' + file);
-    const data = fs.readFileSync(path);
-    files.set(file, data);
+    files.set(file, fs.readFileSync(path));
+  }
+  if (files.has(command)) {
+    check(
+      /^---\r?\nname: create-video\r?\n/.test(files.get(command).toString('utf8')),
+      'Unexpected create-video entry point.',
+    );
+    if (standalone) standaloneFiles(files);
+  }
+  const digest = createHash('sha256');
+  for (const [file, data] of files) {
     digest.update(JSON.stringify([file, data.length])).update(data);
   }
-  return { files, digest: digest.digest('hex') };
+  return { files, digest: digest.digest('hex'), standalone: !files.has(command) };
 }
 
 export function installPackage(pkg, dest, revision, update) {

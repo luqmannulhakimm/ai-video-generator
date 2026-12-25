@@ -41,7 +41,7 @@ async function withMcp(work) {
   }
   try {
     await call('initialize', {
-      clientInfo: { name: 'buat-video', version: '2.0' },
+      clientInfo: { name: 'create-video', version: '2.0' },
       capabilities: { experimentalApi: true },
     });
     send({ method: 'initialized' });

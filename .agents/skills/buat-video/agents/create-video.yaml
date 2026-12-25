@@ -1,0 +1,4 @@
+interface:
+  display_name: "Create Video"
+  short_description: "Create narrated videos in chat and manage a local studio"
+  default_prompt: "Use $create-video to show my studio menu."

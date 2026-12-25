@@ -1,5 +1,6 @@
 [
   "SKILL.md",
+  "agents/create-video.yaml",
   "agents/openai.yaml",
   "dashboard/app.js",
   "dashboard/icons.js",
@@ -7,6 +8,7 @@
   "dashboard/inter-tight-license.txt",
   "dashboard/inter-tight.woff2",
   "dashboard/style.css",
+  "references/SKILL.md",
   "references/ideas.md",
   "references/memory.md",
   "references/online.md",

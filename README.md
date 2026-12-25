@@ -1,5 +1,7 @@
 # AI Video Generator
 
+**The command is now `$create-video`.** Already using `$buat-video`? Run `$buat-video update` once, open a fresh Codex session in your usual studio and type `$create-video`. Existing projects, exports, settings and memory stay in place. No new setup is needed.
+
 A Codex skill for creating narrated videos from a topic. Write a prompt in chat, review the script and storyboard if you want, and get a finished MP4. You can manage the whole studio in Codex chat or CLI. An optional local dashboard adds visual controls and video previews.
 
 - **Chat and dashboard language** · English
@@ -19,28 +21,28 @@ node install.mjs --root "../Video Studio"
 ```
 
 1. Choose a trusted studio folder. Replace `../Video Studio` to use another location. Setup creates missing directories and preserves existing settings.
-2. Open the same folder in a fresh Codex session and type `$buat-video`. The menu works in chat or Codex CLI without a browser or local server.
+2. Open the same folder in a fresh Codex session and type `$create-video`. The menu works in chat or Codex CLI without a browser or local server.
 3. In **Settings**, check the local render tools and install the runtime if needed. Select your preferred video language. Under **Voice & audio**, choose ElevenLabs or online browser narration. You can also use an existing recording in chat.
 
 ## In chat
 
 | Prompt | Result |
 | --- | --- |
-| `$buat-video` | Create or resume a video, browse projects, manage characters, memory and settings, or open localhost. |
-| `$buat-video update` | Check GitHub and install the latest skill in chat. |
-| `$buat-video update --check` | Check for an update without installing it. |
-| `$buat-video history` | Browse projects and find exports in the current interface. |
-| `$buat-video cli` | Use chat menus for this interaction, even if GUI startup is enabled. |
-| `$buat-video settings gui on` | Enable automatic dashboard startup for this studio and open it on a desktop. |
-| `$buat-video settings gui off` | Stop this studio’s dashboard and return to chat by default. |
-| `$buat-video Buat video tentang hujan dalam BM, guna suara online Osman` | Use the Malay browser voice for this video. |
-| `$buat-video Explain rainbows in English with Oropus and a transcript` | Use English browser narration and export timed subtitles and text. |
-| `$buat-video settings voice-source auto` | Prefer ElevenLabs and offer a browser voice when unavailable. |
-| `$buat-video Find trending science topics in Malaysia this week` | Suggest topics using live sources when available. |
-| `$buat-video Why do stars twinkle? 30 seconds, Approval` | Review the script and storyboard before production. |
-| `$buat-video Make a 45-second video about eclipses, Persistence` | Continue through export without creative approval pauses. |
-| `$buat-video Resume my eclipse project` | Continue from the last valid checkpoint. |
-| `$buat-video dashboard` or `$buat-video localhost` | Open the local dashboard once without changing the saved preference. |
+| `$create-video` | Create or resume a video, browse projects, manage characters, memory and settings, or open localhost. |
+| `$create-video update` | Check GitHub and install the latest skill in chat. |
+| `$create-video update --check` | Check for an update without installing it. |
+| `$create-video history` | Browse projects and find exports in the current interface. |
+| `$create-video cli` | Use chat menus for this interaction, even if GUI startup is enabled. |
+| `$create-video settings gui on` | Enable automatic dashboard startup for this studio and open it on a desktop. |
+| `$create-video settings gui off` | Stop this studio’s dashboard and return to chat by default. |
+| `$create-video Buat video tentang hujan dalam BM, guna suara online Osman` | Use the Malay browser voice for this video. |
+| `$create-video Explain rainbows in English with Oropus and a transcript` | Use English browser narration and export timed subtitles and text. |
+| `$create-video settings voice-source auto` | Prefer ElevenLabs and offer a browser voice when unavailable. |
+| `$create-video Find trending science topics in Malaysia this week` | Suggest topics using live sources when available. |
+| `$create-video Why do stars twinkle? 30 seconds, Approval` | Review the script and storyboard before production. |
+| `$create-video Make a 45-second video about eclipses, Persistence` | Continue through export without creative approval pauses. |
+| `$create-video Resume my eclipse project` | Continue from the last valid checkpoint. |
+| `$create-video dashboard` or `$create-video localhost` | Open the local dashboard once without changing the saved preference. |
 
 Approval and Persistence respect provider access, authorization and credit limits. A suspended chat can resume later. Closing a chat does not schedule background video production. The dashboard never generates paid speech or publishes to social media.
 
@@ -112,14 +114,16 @@ The package includes code, documentation and tests. Each user supplies their own
 
 ## Update in Codex
 
-Type **`$buat-video update`** in chat or Codex CLI. Codex checks the latest commit on [GitHub main](https://github.com/luqmannulhakimm/ai-video-generator/tree/main) and applies it if needed. Use **`$buat-video update --check`** to preview availability. Both commands require Git and internet access. They work before studio setup.
+Type **`$create-video update`** in chat or Codex CLI. Codex checks the latest commit on [GitHub main](https://github.com/luqmannulhakimm/ai-video-generator/tree/main) and applies it if needed. Use **`$create-video update --check`** to preview availability. Both commands require Git and internet access. They work before studio setup.
 
 Only the copy handling the command updates. All studios using that copy get the new version. The updater keeps studio settings, projects, memory and exports in place. It stops the current studio's dashboard when applying an update and keeps the startup preference. Open a fresh Codex session after an update.
 
-- **Installed skill** — The updater downloads the official package, checks its files, and backs up the previous copy before replacing it. This works for `$CODEX_HOME/skills/buat-video`, `~/.codex/skills/buat-video` and custom `--dest` paths, even if you deleted the original clone.
+- **Installed skill** — New installations use `$CODEX_HOME/skills/create-video` or `~/.codex/skills/create-video`. The updater verifies the official package and backs up the previous copy. Existing installations keep their original folder, including custom `--dest` paths, even if you deleted the original clone.
 - **Bundled skill** — When you use the skill inside the official repository, the updater fast-forwards that checkout on `main`. Local edits, a different origin or conflicting commits stop the update. Previous versions remain available in Git.
 
 ### Older copies
+
+The repository and older installs keep `buat-video` as a compatibility alias. The updater on those versions expects the original package path and name. Codex discovers the [new command](.agents/skills/buat-video/references/SKILL.md) in that same package. Use `$create-video update` for future updates. Keep the `.buat-video/` studio data folder at its current path.
 
 If your copy predates the update command, paste this request into Codex once.
 

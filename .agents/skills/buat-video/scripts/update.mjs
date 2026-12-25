@@ -115,8 +115,8 @@ async function updateInstalled(previous, latest, checkOnly, beforeApply) {
       'Could not download the update. Check your GitHub connection.',
     );
     check(head(temp) === latest, 'GitHub changed. Try update again.');
-    const next = readPackage(join(temp, path));
     const current = readPackage(skill);
+    const next = readPackage(join(temp, path), { standalone: current.standalone });
     if (next.digest === current.digest) return { status: 'current' };
     if (checkOnly) return { status: 'available' };
     if (previous?.revision) requireAncestor(temp, previous.revision, latest);

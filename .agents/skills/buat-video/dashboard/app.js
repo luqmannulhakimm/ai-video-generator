@@ -483,7 +483,7 @@ function settings() {
     form(
       card(
         'Dashboard startup',
-        toggle('Open the dashboard with $buat-video', 'gui', s.gui),
+        toggle('Open the dashboard with $create-video', 'gui', s.gui),
         'Turn this off and save to stop this studio’s local server. You can reopen the dashboard from chat.',
       ) +
         card(
@@ -839,13 +839,13 @@ async function act(action) {
         'Create in Codex chat',
         '<p>Use the dashboard to manage your studio. Open the studio folder in Codex and paste a prompt to start or resume production.</p>' +
           [
-            '$buat-video',
-            '$buat-video cli',
-            '$buat-video update',
-            '$buat-video settings gui off',
-            '$buat-video Find topics trending in Malaysia this week',
-            '$buat-video Why do stars twinkle? 30 seconds, Approval',
-            '$buat-video Resume my latest project',
+            '$create-video',
+            '$create-video cli',
+            '$create-video update',
+            '$create-video settings gui off',
+            '$create-video Find topics trending in Malaysia this week',
+            '$create-video Why do stars twinkle? 30 seconds, Approval',
+            '$create-video Resume my latest project',
           ]
             .map(
               (v, n) =>
@@ -887,7 +887,7 @@ async function act(action) {
       );
     case 'stopNow':
       await api({ action: 'stop' });
-      return showStopped('Use $buat-video dashboard in Codex to open it again.');
+      return showStopped('Use $create-video dashboard in Codex to open it again.');
     case 'switch':
       return modal(
         'Switch studio',
@@ -912,7 +912,9 @@ async function act(action) {
     case 'project':
       return detail(p);
     case 'prompt':
-      return copy('$buat-video ' + (p.stage === 'exported' ? 'Make a new version of ' : 'Resume ') + p.slug);
+      return copy(
+        '$create-video ' + (p.stage === 'exported' ? 'Make a new version of ' : 'Resume ') + p.slug,
+      );
     case 'filter':
       filter = id;
       $$('.tabs button').forEach((el) => el.classList.toggle('picked', el.dataset.do === action));
@@ -996,7 +998,7 @@ async function send(form) {
   const id = form.dataset.id;
   if (form.id === 'compose') {
     if (!v.topic) throw Error('Enter a topic for your video.');
-    await navigator.clipboard.writeText('$buat-video Create a video about ' + v.topic);
+    await navigator.clipboard.writeText('$create-video Create a video about ' + v.topic);
     dialog.close();
     toast('Prompt copied. Paste it into Codex chat.');
     return;
@@ -1071,7 +1073,7 @@ async function send(form) {
     await patch(v);
     if (v.gui === false)
       return showStopped(
-        'Settings saved. Use $buat-video for chat or $buat-video dashboard to reopen the dashboard.',
+        'Settings saved. Use $create-video for chat or $create-video dashboard to reopen the dashboard.',
       );
   }
   await load();

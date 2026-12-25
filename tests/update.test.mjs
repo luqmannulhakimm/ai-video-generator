@@ -60,7 +60,7 @@ function fixture(t) {
   function install(dest) {
     const args = dest ? ['--dest', dest] : [];
     execFileSync(process.execPath, [join(checkout, 'install.mjs'), ...args], { cwd: studio, env });
-    return dest ?? join(env.CODEX_HOME, 'skills', 'buat-video');
+    return dest ?? join(env.CODEX_HOME, 'skills', 'create-video');
   }
   function invoke(dir, args, expected) {
     const result = spawnSync(process.execPath, [join(dir, 'scripts/studio.mjs'), ...args], {
@@ -78,6 +78,44 @@ function fixture(t) {
   }
   return { temp, remote, checkout, skill, studio, git, commit, initial, publish, install, invoke };
 }
+
+test('new installs expose create-video once and upgrade without reverting to the old command', (t) => {
+  const { install, publish, invoke, skill } = fixture(t);
+  const dest = install();
+  const checkCommand = () => {
+    assert.match(read(join(dest, 'SKILL.md')), /^---\r?\nname: create-video\r?\n/);
+    assert.match(read(join(dest, 'SKILL.md')), /\]\(references\/production.md\)/);
+    assert.match(read(join(dest, 'agents/openai.yaml')), /\$create-video/);
+    assert.equal(fs.existsSync(join(dest, 'references/SKILL.md')), false);
+    assert.doesNotMatch(read(join(dest, 'dashboard/app.js')), /\$buat-video/);
+    assert.match(read(join(dest, 'dashboard/app.js')), /\$create-video update/);
+    assert.equal(invoke(dest, ['update']).status, 'current');
+  };
+  checkCommand();
+  assert.match(read(join(skill, 'SKILL.md')), /name: buat-video/);
+  assert.match(read(join(skill, 'references/SKILL.md')), /name: create-video/);
+  publish();
+  assert.equal(invoke(dest, ['update']).status, 'updated');
+  checkCommand();
+});
+
+test('installer upgrades a legacy folder in place and retains both command names on later updates', (t) => {
+  const { temp, skill, checkout, invoke, publish } = fixture(t);
+  const home = join(temp, 'codex');
+  const dest = join(home, 'skills', 'buat-video');
+  fs.mkdirSync(dest, { recursive: true });
+  fs.writeFileSync(join(dest, 'SKILL.md'), '---\nname: buat-video\ndescription: Older copy\n---\n');
+  execFileSync(process.execPath, [join(checkout, 'install.mjs'), '--update'], {
+    env: { ...process.env, CODEX_HOME: home },
+  });
+  assert.equal(fs.existsSync(join(home, 'skills', 'create-video')), false);
+  assert.equal(readPackage(dest).digest, readPackage(skill).digest);
+  publish();
+  assert.equal(invoke(dest, ['update']).status, 'updated');
+  assert.match(read(join(dest, 'SKILL.md')), /name: buat-video/);
+  assert.match(read(join(dest, 'references/SKILL.md')), /name: create-video/);
+  assert.equal(invoke(dest, ['update']).status, 'current');
+});
 
 test('bundled updater checks without setup, fast-forwards only its own clone and is idempotent', (t) => {
   const { checkout, skill, studio, git, initial, publish, invoke } = fixture(t);

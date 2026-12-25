@@ -16,6 +16,7 @@
 !/.agents/skills/buat-video/scripts/
 /.agents/skills/buat-video/agents/*
 !/.agents/skills/buat-video/agents/openai.yaml
+!/.agents/skills/buat-video/agents/create-video.yaml
 /.agents/skills/buat-video/references/*
 !/.agents/skills/buat-video/references/*.md
 /.agents/skills/buat-video/scripts/*
