@@ -387,30 +387,190 @@ function input(label, key, value = '', type = 'text', attrs = '') {
     '></label>'
   );
 }
-function select(label, key, value, options) {
-  return (
-    '<label>' +
-    label +
-    '<select name="' +
-    key +
-    '">' +
-    options
-      .map((x) => {
-        let [val, name] = Array.isArray(x) ? x : [x, x];
-        return (
-          '<option value="' +
-          esc(val) +
-          '" ' +
-          (String(value) === String(val) ? 'selected' : '') +
-          '>' +
-          esc(name) +
-          '</option>'
-        );
-      })
-      .join('') +
-    '</select></label>'
-  );
+// Fixed choices submit an ID. Language and platform also accept free text.
+function select(label, key, value, options, editable = false) {
+  const items = options.map((item) => (Array.isArray(item) ? item : [item, item]));
+  const selected = items.find(([val]) => String(val) === String(value)) ?? (editable ? [value] : items[0]);
+  const id = 'pick-' + key;
+  const attrs = `id="${id}" role="combobox" aria-expanded="false" aria-controls="${id}-list" aria-haspopup="listbox"`;
+  const control = editable
+    ? `<input ${attrs} name="${key}" value="${esc(value)}" autocomplete="off" aria-autocomplete="list" required>`
+    : `<input type="hidden" name="${key}" value="${esc(selected[0])}">
+       <button type="button" ${attrs}><span>${esc(selected[1])}</span></button>`;
+  const rows = items
+    .map(
+      ([val, name], index) =>
+        `<div id="${id}-${index}" role="option" data-value="${esc(val)}" aria-selected="${val === selected[0]}">
+       <span>${esc(name)}</span>${i('check', 16)}
+     </div>`,
+    )
+    .join('');
+  return `<div><label id="${id}-label" for="${id}">${esc(label)}</label>
+    <div class="picker">${control}
+      <span class="caret">${i('right', 20)}</span>
+      <div id="${id}-list" role="listbox" aria-labelledby="${id}-label" hidden>${rows}</div>
+    </div></div>`;
 }
+
+function setChoice(field, value) {
+  const picker = field.closest('.picker');
+  if (field.value !== value) field.value = value;
+  for (const item of picker.querySelectorAll('[role=option]')) {
+    const selected = item.dataset.value === field.value;
+    item.setAttribute('aria-selected', String(selected));
+    if (selected && field.type === 'hidden')
+      picker.querySelector('button span').textContent = item.firstElementChild.textContent;
+  }
+}
+
+function closeChoices() {
+  const control = $('.picker [aria-expanded=true]');
+  if (!control) return;
+  control.setAttribute('aria-expanded', 'false');
+  control.removeAttribute('aria-activedescendant');
+  control.parentElement.querySelector('[role=listbox]').hidden = true;
+  delete control.dataset.prefix;
+}
+
+function highlightChoice(control, item) {
+  const list = control.parentElement.querySelector('[role=listbox]');
+  list.querySelector('.highlight')?.classList.remove('highlight');
+  if (!item) return control.removeAttribute('aria-activedescendant');
+  item.classList.add('highlight');
+  control.setAttribute('aria-activedescendant', item.id);
+  // Scroll within the list only, leaving the form and any open dialog in place.
+  const top = item.offsetTop - 5,
+    bottom = item.offsetTop + item.offsetHeight + 5;
+  if (top < list.scrollTop) list.scrollTop = top;
+  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+}
+
+function positionChoices() {
+  const control = $('.picker [aria-expanded=true]');
+  if (!control) return;
+  const list = control.parentElement.querySelector('[role=listbox]');
+  const rect = control.getBoundingClientRect();
+  const bounds = control.closest('dialog')?.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const top = viewport?.offsetTop ?? 0;
+  const bottom = top + (viewport?.height ?? innerHeight);
+  const bar = control.form.querySelector(':scope > .controls');
+  const above = rect.top - Math.max(top, bounds?.top ?? top) - 16;
+  const below =
+    Math.min(bottom, bounds?.bottom ?? bar?.getBoundingClientRect().top ?? bottom) - rect.bottom - 16;
+  const up = below < Math.min(list.scrollHeight, 266) && above > below;
+  list.classList.toggle('above', up);
+  list.style.maxHeight = Math.max(64, Math.min(266, up ? above : below)) + 'px';
+}
+
+function openChoices(control, filter = '') {
+  if (control.getAttribute('aria-expanded') !== 'true') closeChoices();
+  const list = control.parentElement.querySelector('[role=listbox]');
+  let match;
+  for (const item of list.children) {
+    item.hidden = !item.firstElementChild.textContent.toLowerCase().includes(filter);
+    if (!item.hidden && item.getAttribute('aria-selected') === 'true') match = item;
+  }
+  if (!list.querySelector('[role=option]:not([hidden])')) return closeChoices();
+  list.hidden = false;
+  control.setAttribute('aria-expanded', 'true');
+  positionChoices();
+  highlightChoice(control, match);
+}
+
+function choose(item) {
+  const picker = item.closest('.picker');
+  const control = picker.querySelector('[role=combobox]');
+  const field = picker.querySelector('input');
+  closeChoices();
+  control.focus({ preventScroll: true });
+  if (field.value === item.dataset.value) return;
+  setChoice(field, item.dataset.value);
+  field.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+document.addEventListener('pointerdown', (event) => {
+  if (!event.target.closest('.picker')?.querySelector('[aria-expanded=true]')) closeChoices();
+});
+document.addEventListener('mousedown', (event) => {
+  // Keep focus on the combobox while clicking or scrolling through its list.
+  if (event.target.closest('.picker [role=listbox]')) event.preventDefault();
+});
+document.addEventListener('focusout', (event) => {
+  if (event.target.matches('.picker [aria-expanded=true]')) closeChoices();
+});
+document.addEventListener('click', (event) => {
+  const item = event.target.closest('.picker [role=option]');
+  if (item) return choose(item);
+  const control = event.target.closest('.picker [role=combobox]');
+  if (!control) return;
+  control.focus({ preventScroll: true });
+  if (control.getAttribute('aria-expanded') === 'true') closeChoices();
+  else openChoices(control);
+});
+document.addEventListener('input', ({ target }) => {
+  if (target.matches('.picker input[role=combobox]')) {
+    setChoice(target, target.value);
+    openChoices(target, target.value.trim().toLowerCase());
+  }
+  if (page === 'voice' && target.form?.id === 'settings' && ['name', 'voice_id'].includes(target.name))
+    setChoice(target.form.elements.saved, '');
+});
+document.addEventListener('keydown', (event) => {
+  const control = event.target;
+  if (!control.matches('.picker [role=combobox]') || event.isComposing) return;
+  const key = event.key,
+    editable = control.tagName === 'INPUT';
+  const expanded = control.getAttribute('aria-expanded') === 'true';
+  if (key === 'Tab') return closeChoices();
+  if (key === 'Escape' && expanded) {
+    event.preventDefault();
+    closeChoices();
+    return;
+  }
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (expanded && (key === 'Enter' || (!editable && key === ' '))) {
+    event.preventDefault();
+    const item = control.parentElement.querySelector('.highlight');
+    if (item) choose(item);
+    else closeChoices();
+    return;
+  }
+  const typing = !editable && key.length === 1 && key !== ' ';
+  if (!typing && !['ArrowDown', 'ArrowUp'].includes(key) && (editable || !['Home', 'End'].includes(key)))
+    return;
+  event.preventDefault();
+  if (!expanded) openChoices(control);
+  const items = [...control.parentElement.querySelectorAll('[role=option]:not([hidden])')];
+  const index = items.findIndex((item) => item.classList.contains('highlight'));
+  if (typing) {
+    const prefix =
+      event.timeStamp - Number(control.dataset.typedAt) < 700 ? control.dataset.prefix || '' : '';
+    control.dataset.typedAt = event.timeStamp;
+    control.dataset.prefix = prefix + key.toLowerCase();
+    const match = items.find((item) =>
+      item.firstElementChild.textContent.toLowerCase().startsWith(control.dataset.prefix),
+    );
+    if (match) highlightChoice(control, match);
+    return;
+  }
+  const last = items.length - 1;
+  let next = index;
+  if (key === 'Home' || key === 'End') next = key === 'Home' ? 0 : last;
+  else if (index < 0) next = key === 'ArrowDown' ? 0 : last;
+  else if (expanded) next = Math.max(0, Math.min(last, index + (key === 'ArrowDown' ? 1 : -1)));
+  highlightChoice(control, items[next]);
+});
+window.addEventListener('resize', positionChoices);
+window.visualViewport?.addEventListener('resize', positionChoices);
+document.addEventListener(
+  'scroll',
+  (event) => {
+    if (event.target === document || event.target === dialog) positionChoices();
+  },
+  true,
+);
+
 function toggle(label, key, value) {
   return (
     '<label class="switch"><input type="checkbox" name="' +
@@ -488,10 +648,20 @@ function settings() {
       ) +
         card(
           'Video defaults',
-          input('Video language', 'language', s.language, 'text', 'required list="langs"') +
-            '<datalist id="langs"><option>BM Malaysia</option><option>English</option><option>Bahasa Indonesia</option><option>Spanish</option></datalist>' +
-            input('Platform', 'platform', s.platform, 'text', 'required list="platforms"') +
-            '<datalist id="platforms"><option>TikTok 9:16</option><option>YouTube 16:9</option><option>Reels 9:16</option><option>Shorts 9:16</option></datalist>' +
+          select(
+            'Video language',
+            'language',
+            s.language,
+            ['BM Malaysia', 'English', 'Bahasa Indonesia', 'Spanish'],
+            true,
+          ) +
+            select(
+              'Platform',
+              'platform',
+              s.platform,
+              ['TikTok 9:16', 'YouTube 16:9', 'Reels 9:16', 'Shorts 9:16'],
+              true,
+            ) +
             input('Width in pixels', 'width', s.width, 'number', 'step=2 min=64 required') +
             input('Height in pixels', 'height', s.height, 'number', 'step=2 min=64 required') +
             input('Frame rate', 'fps', s.fps, 'number', 'min=1 max=120 required') +
@@ -971,7 +1141,7 @@ async function act(action) {
       return;
     case 'pick':
       setVoice(searchResults[id]);
-      $('#settings').elements.saved.value = '';
+      setChoice($('#settings').elements.saved, '');
       dialog.close();
       return;
     default:
@@ -1107,19 +1277,22 @@ document.addEventListener('submit', (e) => {
   perform(() => send(e.target));
 });
 document.addEventListener('change', (e) => {
-  if (e.target.name === 'version') actor($('#actor').dataset.id, Number(e.target.value));
+  if (e.target.name === 'version') {
+    actor($('#actor').dataset.id, Number(e.target.value));
+    $('#pick-version').focus({ preventScroll: true });
+  }
   if (e.target.name === 'saved') {
     const a = data.voices.find((x) => x.id === e.target.value);
     setVoice(a ? { name: a.name, voice_id: a.id } : null);
   }
   if (e.target.name === 'saveSrt' && e.target.checked && $('#settings').elements.subtitle.value === 'off')
-    $('#settings').elements.subtitle.value = 'sidecar';
+    setChoice($('#settings').elements.subtitle, 'sidecar');
   if (
     e.target.name === 'saveSrt' &&
     !e.target.checked &&
     $('#settings').elements.subtitle.value === 'sidecar'
   )
-    $('#settings').elements.subtitle.value = 'off';
+    setChoice($('#settings').elements.subtitle, 'off');
   if (e.target.name === 'subtitle') $('#settings').elements.saveSrt.checked = e.target.value !== 'off';
   if (e.target.name === 'platform') {
     const landscape = e.target.value.includes('16:9');
