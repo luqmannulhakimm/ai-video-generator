@@ -1,6 +1,6 @@
 ---
 name: create-video
-description: "AI Video Generator for Codex. Create or resume videos, find topics, narrate with ElevenLabs or online browser voices, and export an MP4 with subtitles. Manage the studio in chat, CLI or an optional localhost dashboard. Update this skill from GitHub with $create-video update. Also responds to buat video, cari topik, sambung projek and setup."
+description: "AI Video Generator for Codex. Create or resume videos, train reusable video styles from reference clips, find topics, narrate with ElevenLabs or online voices and export MP4s with subtitles. Manage My styles and the studio in chat, CLI or an optional localhost dashboard. Update with $create-video update. Also responds to buat video, latih gaya video, cari topik, sambung projek and setup."
 ---
 
 # AI Video Generator
@@ -21,6 +21,8 @@ For all other studio requests start with `studio check`.
 Follow [Setup](./setup.md) for first use or missing folders. Obtain the root once and preserve the original request. For direct video prompts, resume, topic discovery, specific edits or status checks go straight to the task in chat. Skip dashboard startup and the home picker. Respect planning, script only, storyboard only and skill-edit scopes. Never start paid generation for these.
 
 ## Chat and optional dashboard
+
+For **Video Training**, **My styles**, reference analysis, saved style versions or `$create-video dashboard training`, follow [Video Training](./training.md). Handle these before the general dashboard and video creation routes. For a production prompt with a saved style, resolve its exact version and continue through Create video.
 
 Chat is the default, including in Codex CLI. Only the following routes may launch localhost. Handle GUI controls before general settings or dashboard requests.
 

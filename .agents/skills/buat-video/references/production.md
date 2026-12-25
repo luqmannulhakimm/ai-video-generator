@@ -4,6 +4,10 @@ Codex researches the story, writes the script, builds the visuals and checks qua
 
 ## Start and review
 
+Resolve saved profiles using [Video Training](training.md) before starting. Use the exact `styleRef` such as `"explainer-bm@1"`. When selected, its approved directions take precedence over the old preset label. Pass explicit per-video rule changes as `styleOverrides`. An explicit built-in or custom `style` bypasses the saved default. Otherwise keep the studio default. Preserve the language, brand, safe margins, subtitle mode, cast and narrator. On resume read the project's `styleProfile` snapshot even when its library entry has been removed. Never reopen the clips for production.
+
+Read `styleGuide` from start and board. Use the hook in the brief and script, turn its timing targets into scenes and author the requested framing, lighting, accent and transitions. Explain unsupported effects and significant pacing deviations before production. The renderer applies the approved push, pull or pan to each scene, so avoid duplicating that camera move. It groups cues, styles burned-in subtitles and uses the accent for their outline unless a brand palette takes priority. Review `qa.style` and verify the timing, subtitle placement, colour and visual directions in the rendered samples. Report meaningful approximations to the user.
+
 Check [setup](setup.md). Use unique UTF-8 JSON requests, each relative to the root. Start once with `studio start --input FILE`, for example
 
 ```json

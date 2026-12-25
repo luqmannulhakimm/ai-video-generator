@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { resolveStyle, styleSchema } from './style-profile.mjs';
 import { randomUUID } from 'node:crypto';
 import { basename, extname } from 'node:path';
 import {
@@ -26,6 +27,7 @@ export const defaults = {
   height: 1920,
   fps: 30,
   style: 'Explainer animation',
+  styleRef: null,
   renderer: 'auto',
   voiceSource: 'auto',
   voice: null,
@@ -80,6 +82,11 @@ export function validate(config, w, requireAssets = true) {
   if (config.voice !== null) config.voice = voice(config.voice);
   if (config.model !== null) field(config.model, 'model');
   if (config.character !== null) check(isSlug(config.character), 'Use a character ID.');
+  if (config.styleRef !== null)
+    check(
+      typeof config.styleRef === 'string' && /^[a-z0-9-]+@[1-9]\d*$/.test(config.styleRef),
+      'Use a saved style ID and version.',
+    );
   check(
     !/^(?:studio|\.|tests|node_modules)(?:$|\/)|^\./i.test(config.output),
     'Choose a separate output folder.',
@@ -120,7 +127,7 @@ export async function openStore(w) {
   };
   db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF');
   const version = get('PRAGMA user_version').user_version;
-  check(version === 0 || version === 2, 'Unknown studio schema. Back up before upgrading.');
+  check([0, 2, 3].includes(version), 'Unknown studio schema. Back up before upgrading.');
   if (!version)
     transaction(() =>
       db.exec(`
@@ -139,6 +146,15 @@ export async function openStore(w) {
     PRAGMA user_version=2;
   `),
     );
+  if (version < 3) {
+    if (version === 2) {
+      w.mkdir(home + '/backups');
+      backup();
+    }
+    transaction(() => {
+      if (get('PRAGMA user_version').user_version === 2) db.exec(styleSchema);
+    });
+  }
   const settings = () =>
     validate(
       { ...defaults, ...JSON.parse(get('SELECT value FROM settings WHERE id=1')?.value ?? '{}') },
@@ -169,12 +185,20 @@ export async function openStore(w) {
     return JSON.parse(data.value);
   }
   // The interface belongs to the studio, never to a video or its revisions.
-  function snapshot({ gui, ...config }) {
-    return { ...config, actor: character(config.character), preferences: list('preferences') };
+  function snapshot({ gui, ...config }, overrides) {
+    const profile = config.styleRef ? resolveStyle(get, config.styleRef, overrides) : null;
+    check(profile || !overrides, 'Select a saved style before applying overrides.');
+    return {
+      ...config,
+      actor: character(config.character),
+      preferences: list('preferences'),
+      ...(profile ? { styleProfile: profile } : {}),
+    };
   }
   function configure(input) {
     const guiOnly = Object.hasOwn(input, 'gui') && Object.keys(input).length === 1;
     const config = validate({ ...settings(), ...input }, w, !guiOnly);
+    if (input.styleRef) resolveStyle(get, input.styleRef);
     if (!guiOnly) {
       if (config.character) character(config.character);
       w.mkdir(config.output);
@@ -330,6 +354,7 @@ export async function openStore(w) {
         language: b.language,
         voice: voice(b.voice),
         character: null,
+        styleRef: null,
       });
       register(slug, b, config);
       const r = w.has(dir + '/reviews.json') ? w.json(dir + '/reviews.json') : {};

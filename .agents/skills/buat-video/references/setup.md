@@ -14,6 +14,7 @@ Use `studio home PAGE` for a **browse** request. Omit PAGE for the main menu. Th
 | --- | --- | --- |
 | Setup or settings | settings | Show the relevant current values and offer the returned settings choices. |
 | Visual style | style | Offer the saved style, presets or a custom direction. Collect any requested brand assets. |
+| My styles or Video Training | training | Follow [Video Training](training.md) to create, review, preview, save and reuse styles. |
 | Voice & audio | voice | List the selected voice, verify or search as requested, then offer real matches. |
 | Characters | characters | List `studio characters` and offer [character actions](memory.md). |
 | Memory | memory | Offer [preferences and saved ideas](memory.md). |

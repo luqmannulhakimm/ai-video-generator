@@ -145,6 +145,11 @@ test('installed update works without a source clone and preserves the studio, pr
   fs.rmSync(checkout, { recursive: true });
   invoke(custom, ['setup', '--root', studio]);
   invoke(custom, ['settings', 'gui', 'on']);
+  invoke(custom, ['styles', 'create', '--name', 'Demo']);
+  invoke(custom, ['styles', 'review', 'demo', '--rules', '{"pace":2}']);
+  const draft = invoke(custom, ['styles', 'preview', 'demo', '--topic', 'Sample', '--storyboard']);
+  invoke(custom, ['styles', 'approve', 'demo', '--revision', String(draft.revision), '--confirmed']);
+  invoke(custom, ['styles', 'default', 'demo@1']);
   const db = join(studio, '.buat-video/studio.sqlite');
   const old = fs.readFileSync(db);
   fs.writeFileSync(join(studio, 'output', 'example.txt'), 'My file');
@@ -164,6 +169,15 @@ test('installed update works without a source clone and preserves the studio, pr
   assert.deepEqual(fs.readFileSync(db), old);
   assert.equal(read(join(studio, 'output', 'example.txt')), 'My file');
   assert.equal(invoke(custom, ['settings', 'gui']).gui, true);
+  assert.equal(invoke(custom, ['settings']).styleRef, 'demo@1');
+  assert.equal(invoke(custom, ['styles', 'show', 'demo']).versions[0].rules.pace, 2);
+  for (const file of [
+    'dashboard/training.js',
+    'dashboard/training.css',
+    'scripts/training.py',
+    'references/training.md',
+  ])
+    assert.ok(fs.existsSync(join(custom, file)));
   assert.equal(invoke(custom, ['update']).status, 'current');
   assert.equal(fs.readdirSync(dirname(result.backup)).length, 1);
   assert.equal(invoke(separate, ['update']).status, 'updated');

@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
+import { pipeline } from 'node:stream/promises';
+import { diskBudget, listStyles, training } from './training.mjs';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { basename, extname, isAbsolute } from 'node:path';
@@ -29,9 +31,16 @@ check(Number.isInteger(port) && port >= 0 && port <= 65535, 'Invalid port.');
 check(w.has(dbFile) || opts.root?.trim(), 'Choose a studio folder with --root "path".');
 const entry = fileURLToPath(new URL('studio.mjs', import.meta.url));
 const assets = new Map(
-  ['index.html', 'app.js', 'style.css', 'icons.js', 'inter-tight.woff2', 'inter-tight-license.txt'].map(
-    (name) => ['/' + name, new URL('../dashboard/' + name, import.meta.url)],
-  ),
+  [
+    'index.html',
+    'app.js',
+    'style.css',
+    'training.css',
+    'training.js',
+    'icons.js',
+    'inter-tight.woff2',
+    'inter-tight-license.txt',
+  ].map((name) => ['/' + name, new URL('../dashboard/' + name, import.meta.url)]),
 );
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -49,7 +58,7 @@ const types = {
   '.webp': 'image/webp',
 };
 const identity = identityFor(w);
-const page = ['history', 'characters', 'memory', 'style', 'voice', 'settings'].includes(opts.page)
+const page = ['history', 'characters', 'memory', 'style', 'training', 'voice', 'settings'].includes(opts.page)
   ? '#' + opts.page
   : '';
 function openBrowser(url) {
@@ -112,6 +121,12 @@ function cli(args, body) {
 }
 let health;
 const files = new Map();
+const styleFiles = new Map();
+function styleUrl(file) {
+  const key = hash(identity, file);
+  styleFiles.set(key, file);
+  return '/media/' + key;
+}
 function register(file, bytes) {
   const ext = extname(file).toLowerCase();
   if (
@@ -138,14 +153,18 @@ async function state() {
         const brief = w.json(dir + '/project.json');
         const s = status(w, db, p.slug);
         const artifacts = db
-          .all('SELECT file,bytes FROM artifacts WHERE slug=? ORDER BY rowid DESC', p.slug)
-          .map((x) => register(x.file, x.bytes))
+          .all('SELECT file,bytes,revision FROM artifacts WHERE slug=? ORDER BY rowid DESC', p.slug)
+          .map((x) => {
+            const asset = register(x.file, x.bytes);
+            return asset && { ...asset, revision: x.revision };
+          })
           .filter(Boolean);
         return {
           ...p,
           stage: s.stage,
           seconds: brief.seconds,
           platform: brief.platform,
+          styleRef: db.project(p.slug).styleRef,
           voice: s.actualVoice || brief.voice?.name,
           files: artifacts,
           folder: s.output,
@@ -170,6 +189,7 @@ async function state() {
       onlineVoices: onlineVoices(settings.language),
       missing,
       projects,
+      styles: listStyles(w, db, styleUrl),
       actors,
       health,
       voices: db.all('SELECT * FROM voices ORDER BY name'),
@@ -185,8 +205,65 @@ async function healthCheck() {
   const { node, git, sqlite, render, apiKeyPresent } = await cli(['check']);
   health = { node, git, sqlite, render, apiKeyPresent };
 }
+async function styleAction(d, file) {
+  const db = await openStore(w);
+  try {
+    check(
+      [
+        'list',
+        'create',
+        'show',
+        'add',
+        'configure',
+        'remove',
+        'analyse',
+        'review',
+        'preview',
+        'approve',
+        'edit',
+        'activate',
+        'default',
+        'archive',
+        'restore',
+        'purge',
+        'delete',
+        'cancel',
+        'apply',
+      ].includes(d.op),
+      'Unknown style action.',
+    );
+    const result = await training(w, db, d.op, d.id, d.value, {
+      link: styleUrl,
+      file,
+      confirmed: d.confirmed === true,
+    });
+    if (['remove', 'purge', 'delete', 'preview', 'review'].includes(d.op))
+      for (const [key, path] of styleFiles) if (!w.has(path)) styleFiles.delete(key);
+    return result;
+  } finally {
+    db.close();
+  }
+}
+async function uploadReference(req) {
+  check(w.has(dbFile), 'Set up the studio first.');
+  const bytes = Number(req.headers['content-length']);
+  diskBudget(w, bytes);
+  const { id, revision, name, start, end } = JSON.parse(decodeURIComponent(req.headers['x-reference'] || ''));
+  const ext = extname(name).toLowerCase();
+  check(['.mp4', '.mov', '.webm'].includes(ext), 'Choose MP4, MOV or WebM.');
+  const temp = w.path(home + '/requests/reference-' + randomUUID() + ext);
+  try {
+    await pipeline(req, fs.createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
+    check(fs.statSync(temp).size === bytes, 'Incomplete upload. Try again.');
+    return await styleAction({ op: 'add', id, value: { revision, name: basename(name), start, end } }, temp);
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+}
 async function action(d) {
   switch (d.action) {
+    case 'style':
+      return styleAction(d);
     case 'stop':
       return {};
     case 'switch': {
@@ -302,8 +379,8 @@ async function action(d) {
   }
 }
 function serveMedia(req, res, id) {
-  const file = files.get(id);
-  if (!file) {
+  const file = files.get(id) || styleFiles.get(id);
+  if (!file || !w.has(file)) {
     res.writeHead(404);
     return res.end();
   }
@@ -352,7 +429,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
+    "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
   );
   const host = req.headers.host,
     p = server.address().port;
@@ -372,6 +449,15 @@ const server = http.createServer(async (req, res) => {
       if (path.startsWith('/media/')) return serveMedia(req, res, path.slice(7));
       if (path === '/identity') return json(200, { identity });
       if (path === '/api/state' && req.headers['x-studio'] === '1') return json(200, await state());
+    }
+    if (
+      req.method === 'POST' &&
+      path === '/api/reference' &&
+      req.headers['x-studio'] === '1' &&
+      req.headers.origin === 'http://' + host &&
+      req.headers['content-type'] === 'application/octet-stream'
+    ) {
+      return json(200, await uploadReference(req));
     }
     if (
       req.method === 'POST' &&

@@ -43,6 +43,9 @@ node install.mjs --root "../Video Studio"
 | `$create-video Make a 45-second video about eclipses, Persistence` | Continue through export without creative approval pauses. |
 | `$create-video Resume my eclipse project` | Continue from the last valid checkpoint. |
 | `$create-video dashboard` or `$create-video localhost` | Open the local dashboard once without changing the saved preference. |
+| `$create-video dashboard training` | Open My styles on localhost. |
+| `$create-video list my styles` | Browse versioned styles in your current studio. |
+| `$create-video create style "Explainer BM" from "clips/demo.mp4"` | Create a training draft in chat or CLI. |
 
 Approval and Persistence respect provider access, authorization and credit limits. A suspended chat can resume later. Closing a chat does not schedule background video production. The dashboard never generates paid speech or publishes to social media.
 
@@ -66,12 +69,42 @@ For a foreground dashboard run `node dashboard.mjs --root "../Video Studio" --op
 | Characters | Save appearance and image references, edit versions and select a default |
 | Memory | Manage persistent preferences and saved ideas, export JSON and reset categories |
 | Visual style | Select a preset or custom direction, brand, palette, font, watermark and closing line |
+| Visual style → My styles | Add clips, analyse their style, review suggestions and approve a reusable version |
 | Voice & audio | Search and verify a narrator, choose a model, tone, music and effects |
 | Settings | Change format, language, duration, workflow, spending limit, exports and studio folder. Check tools, repair missing folders and back up SQLite. |
 
 Hover over a sidebar icon or focus it with the keyboard to see its label. On smaller screens, use **More** in the bottom bar for the full menu. Use **Ctrl+K** or **⌘K** to find a project.
 
 Paste the copied prompt into Codex in your studio folder. The three choices in the prompt apply to that video only. To change defaults for future projects, use **Visual style**, **Voice & audio** or **Settings**. Existing projects keep their snapshots. Reload the dashboard after changes from chat. A studio switch opens a separate workspace. Use that folder in Codex as well.
+
+## Video Training
+
+Open **Visual style → My styles → New style**. Give the style a name and add a local video or an existing export. Choose up to five MP4, MOV or WebM references, each up to 256 MB. Select a segment of 0.5–60 seconds per clip. Keep as many named styles as you like. Use footage you have permission to reference.
+
+1. Select a primary clip and the characteristics to use from each example. **Analyse clips** estimates cuts, pace, colours and low motion locally. The studio stores a silent segment and timestamped samples under `.buat-video/styles/`. Your originals stay untouched.
+2. Review the suggestions, resolve conflicts and edit or ignore any field. For optional AI interpretation, inspect the contact sheets under **Analyse with Codex**. Paste the prompt in Codex to share the selected samples and notes, then reload the draft. You can also enter rules manually without sharing anything.
+3. **Preview 8s** renders a silent motion graphic on a different topic. Check movement, rhythm, colours and caption layout beside the reference. **Storyboard only** works without a media runtime. Approve the result to save a version.
+4. **Use style** selects that version in the prompt composer. Paste the copied prompt into Codex to produce a new video. Set a studio default separately. Editing an approved style creates a new draft. Existing productions keep their saved version and earlier exports.
+
+Try `$create-video Kenapa ais terapung? Guna gaya explainer-bm@1, 30 saat.` after saving the corresponding style. The style guides script structure, shots and visual direction. The renderer applies supported motion and subtitle settings. These profiles keep editable instructions. They do not train model weights or clone voices.
+
+### Terminal example
+
+From the repository with an existing studio, the same commands work without a GUI. Replace the file path with your own. In an installed copy use the absolute path to `scripts/studio.mjs`. Run the commands one at a time and inspect the results.
+
+```sh
+studio() { node .agents/skills/buat-video/scripts/studio.mjs "$@"; }
+studio styles create --name "Explainer BM"
+studio styles add explainer-bm --file "clips/demo.mp4" --use pacing,colour,camera
+studio styles analyse explainer-bm
+studio styles review explainer-bm --rules '{"pace":2,"motion":"push-in","captions":"bottom","words":4}'
+studio styles preview explainer-bm --topic "Kenapa botol berpeluh?"
+studio styles show explainer-bm
+```
+
+After reviewing the preview, run `studio styles approve explainer-bm --revision N --confirmed` with the displayed revision in place of N. See the [full CLI workflow](.agents/skills/buat-video/references/training.md) for sources, override rules, cancellation, versions and deletion.
+
+The first run on an existing v2 studio saves a SQLite backup under `.buat-video/backups/` before upgrading the database. Backups contain settings, project records and rules present at backup time. They exclude media. Back up your studio folder separately to retain clips, previews and exports.
 
 ## Voice and rendering
 
@@ -138,7 +171,7 @@ For a manual update, run `git pull --ff-only` from the repository on `main`. For
 Run the tests from the clone with
 
 ```sh
-node --test tests/dashboard.test.mjs tests/studio.test.mjs tests/update.test.mjs
+node --test tests/dashboard.test.mjs tests/studio.test.mjs tests/training.test.mjs tests/update.test.mjs
 ```
 
 For full offline media tests set `BUAT_VIDEO_PYTHON` to the absolute path of the prepared Python interpreter and `STUDIO_MEDIA_TESTS` to `1` first. Tests create temporary studios and use synthetic audio. They never call paid voice generation.

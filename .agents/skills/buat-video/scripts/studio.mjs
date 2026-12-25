@@ -17,6 +17,7 @@ import { defaults, openStore } from './store.mjs';
 import { hasDesktop, openDashboard, stopDashboards } from './gui.mjs';
 import { updateSkill } from './update.mjs';
 import { start, story } from './story.mjs';
+import { training } from './training.mjs';
 import { installRuntime, probe } from './runtime.mjs';
 import { attach, attachOnline, begin, generate, requireElevenLabs, verifyAPI } from './narration.mjs';
 import { defaultNarrator, onlinePlan, onlineVoices } from './online.mjs';
@@ -24,8 +25,29 @@ import { mcpSpeech, searchVoices } from './elevenlabs.mjs';
 import { context, makeExport, prepare, publish, saveScene, status } from './production.mjs';
 
 const options = Object.fromEntries(
-  ['root', 'input', 'file', 'credits', 'alignment', 'srt'].map((k) => [k, { type: 'string' }]),
+  [
+    'root',
+    'input',
+    'file',
+    'credits',
+    'alignment',
+    'srt',
+    'name',
+    'topic',
+    'start',
+    'end',
+    'revision',
+    'project',
+    'use',
+    'version',
+    'clip',
+    'rules',
+    'notes',
+    'note',
+    'primary',
+  ].map((k) => [k, { type: 'string' }]),
 );
+options.storyboard = { type: 'boolean' };
 options.confirmed = { type: 'boolean' };
 options.cli = { type: 'boolean' };
 options.gui = { type: 'boolean' };
@@ -47,7 +69,8 @@ const menus = {
     'Update skill',
   ],
   gui: ['Open dashboard once', 'Enable GUI', 'Disable GUI'],
-  style: ['Art direction', 'Brand & colors', 'Font & watermark', 'Closing line'],
+  style: ['Art direction', 'My styles', 'Brand & colors', 'Font & watermark', 'Closing line'],
+  training: ['New style', 'List my styles', 'Review draft', 'Preview style', 'Use style', 'Manage versions'],
   voice: ['Narration source', 'Choose narrator', 'Verify access', 'Model & tone', 'Music & effects'],
   characters: ['Create character', 'View or edit', 'Select default', 'Clear default'],
   memory: ['Preferences', 'Saved ideas', 'Export memory', 'Reset category'],
@@ -76,6 +99,7 @@ function history(w, store) {
         revision: state.revision,
         output: state.output,
         actualVoice: state.actualVoice,
+        styleRef: store.project(p.slug).styleRef,
         angle: w.json('studio/src/videos/' + p.slug + '/project.json').angle,
       };
     } catch (e) {
@@ -109,7 +133,9 @@ async function main() {
   if (flags.cli || flags.gui) check(action === 'home', 'Use home --cli or home --gui.');
   if (action === 'home')
     check(
-      ['overview', 'settings', 'style', 'voice', 'characters', 'memory', 'history'].includes(page),
+      ['overview', 'settings', 'style', 'training', 'voice', 'characters', 'memory', 'history'].includes(
+        page,
+      ),
       'Unknown page.',
     );
   const mode = action === 'menu' ? (key ?? 'home') : 'home';
@@ -196,6 +222,23 @@ async function main() {
     if (action === 'runtime') return installRuntime(w);
     if (action === 'history') return history(w, store);
     if (action === 'project') return store.project(key);
+    if (action === 'styles') {
+      const input = flags.input ? readInput() : {};
+      for (const field of ['name', 'topic', 'project', 'clip', 'notes', 'note', 'primary'])
+        if (flags[field] != null) input[field] = flags[field];
+      for (const field of ['start', 'end', 'version', 'revision'])
+        if (flags[field] != null) input[field] = Number(flags[field]);
+      if (flags.use) input.use = flags.use.split(',');
+      if (flags.rules) input.rules = JSON.parse(flags.rules);
+      if (flags.storyboard) input.storyboard = true;
+      const result = await training(w, store, key || 'list', arg, input, {
+        file: flags.file,
+        confirmed: flags.confirmed,
+      });
+      if (result.id && !['cancel', 'evidence'].includes(key))
+        return { ...result, ...(await training(w, store, 'show', result.id)) };
+      return result;
+    }
     if (action === 'settings') {
       if (key === 'voice-source') {
         check(!flags.input, 'Use settings voice-source [auto|elevenlabs|browser].');

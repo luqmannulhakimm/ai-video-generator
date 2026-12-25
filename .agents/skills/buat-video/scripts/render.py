@@ -72,7 +72,7 @@ def stamp(ms):
     return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}"
 
 
-def cues(scenes, alignment, speed, duration):
+def cues(scenes, alignment, speed, duration, group=5):
     if alignment and alignment.get("type") == "srt":
         # Keep the provider's phrase boundaries and pauses when retiming the audio.
         phrases = alignment["cues"]
@@ -87,7 +87,7 @@ def cues(scenes, alignment, speed, duration):
             require(terms and 0 <= a < b <= duration and (not subtitles or subtitles[-1][1] <= a),
                     "Check SRT timing and recording duration.")
             # Divide long phrases evenly into short lines within the measured interval.
-            groups = math.ceil(len(terms) / 5)
+            groups = math.ceil(len(terms) / group)
             for i in range(groups):
                 start = round(len(terms) * i / groups)
                 end = round(len(terms) * (i + 1) / groups)
@@ -110,8 +110,8 @@ def cues(scenes, alignment, speed, duration):
     subtitles = []
     for s in scenes:
         terms = s["vo"].split()
-        for start in range(0, len(terms), 5):
-            end = min(start + 5, len(terms))
+        for start in range(0, len(terms), group):
+            end = min(start + group, len(terms))
             if words:
                 a, b = words[pos+start][1], min(duration, words[pos+end-1][2])
             else:
@@ -139,7 +139,8 @@ def prepare(job):
     require(abs(wav_length(wav) - target) < .01, "Unexpected WAV duration.")
     volume = audible(wav)
     raw.unlink()
-    lines = cues(job["scenes"], job.get("alignment"), speed, target*1000)
+    rules = job["config"].get("styleProfile", {}).get("rules", {})
+    lines = cues(job["scenes"], job.get("alignment"), speed, target*1000, rules.get("words", 5))
     srt = "".join(f"{i+1}\n{stamp(a)} --> {stamp(b)}\n{text}\n\n" for i, (a,b,text) in enumerate(lines))
     (folder / "subs.srt").write_text(srt, encoding="utf-8")
     timing = job["alignment"].get("type", "alignment") if job.get("alignment") else "storyboard"
@@ -153,6 +154,13 @@ def scene(job):
     count = job["frames"]
     vf = (f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},"
           f"setsar=1,fps={fps},format=yuv420p,tpad=stop_mode=clone:stop_duration=0.15")
+    motion = cfg.get("styleProfile", {}).get("rules", {}).get("motion")
+    if motion in ("push-in", "pull-out", "pan-left", "pan-right"):
+        t = f"on/{max(1,count-1)}"
+        z = {"push-in": "1+0.12*" + t, "pull-out": "1.12-0.12*" + t}.get(motion, "1.12")
+        x = {"pan-right": t, "pan-left": "1-" + t}.get(motion, "0.5")
+        vf += (f",zoompan=z='{z}':x='(iw-iw/zoom)*({x})':y='(ih-ih/zoom)/2':"
+               f"d=1:s={width}x{height}:fps={fps}")
     dest = Path(job["destination"])
     ff("-xerror", *local(job["source"]), "-map", "0:v:0", "-an", "-vf", vf, "-frames:v", count,
        "-c:v", "libx264", "-preset", "fast", "-crf", "16", "-threads", "4", dest)
@@ -201,7 +209,16 @@ def export(job):
             shutil.copyfile(name_on_disk, fonts / ("caption" + name_on_disk.suffix))
             font_dir = f":fontsdir={fonts.name}"
         margin = 38 if height > width else 26
-        style = f"Fontsize={13 if height>width else 17},Bold=1,Outline=1,Shadow=0,MarginV={margin}"
+        rules = cfg.get("styleProfile", {}).get("rules", {})
+        scale = {"small": .8, "large": 1.25}.get(rules.get("size"), 1)
+        size = round((13 if height > width else 17) * scale)
+        style = f"Fontsize={size},Bold=1,Outline=1,Shadow=0,MarginV={margin}"
+        if rules.get("captions"):
+            style += ",Alignment=" + {"top":"8", "middle":"5", "bottom":"2"}[rules["captions"]]
+        if rules.get("color") and not cfg["palette"]:
+            # Darken the accent for a legible border around white text.
+            color = bytes.fromhex(rules["color"][1:])
+            style += ",OutlineColour=&H00" + bytes(v//2 for v in reversed(color)).hex().upper()
         filters.append((video if video.startswith("[") else "[0:v]") +
                        f"subtitles=subs.srt{font_dir}:force_style='{style}{family}'[out]")
         video = "[out]"
@@ -228,8 +245,12 @@ def export(job):
         else:
             ff("-ss", min(.7,job["seconds"]/2), "-i", movie, "-frames:v", 1, "-update", 1, cover)
     # Decode every frame with error checking. Save one visual sample per scene for agent review.
+    detection = "blackdetect=d=0.3:pix_th=0.06"
+    profile = cfg.get("styleProfile")
+    if profile:
+        detection += ",scdet=t=10"
     log = ff("-xerror","-i", movie, "-map", "0:v:0", "-map","0:a:0", "-vf",
-             "blackdetect=d=0.3:pix_th=0.06", "-progress","pipe:2","-nostats","-f","null","-",info=True)
+             detection, "-progress","pipe:2","-nostats","-f","null","-",info=True)
     count = re.findall(r"^frame=(\d+)", log, re.M)
     require(count and int(count[-1]) == sum(job["frames"]) and f"{width}x{height}" in log, "Incorrect frame count or resolution.")
     require("black_start:" not in log, "Extended black frames detected. Review the scenes.")
@@ -248,8 +269,22 @@ def export(job):
         sheet.paste(image, ((i%cols)*x,(i//cols)*y))
         start += size
     sheet.save(work / "review.jpg", quality=91)
-    return {"frames":start, "seconds":start/fps, "meanDb":level, "width":width, "height":height,
-            "samples":n, "review":str(work/"review.jpg")}
+    report = {"frames":start, "seconds":start/fps, "meanDb":level, "width":width, "height":height,
+              "samples":n, "review":str(work/"review.jpg")}
+    if profile:
+        # Internal cuts or a dissolve can differ from the planned scene boundaries.
+        cuts = [float(x) for x in re.findall(r"lavfi\.scd\.time: ([0-9.]+)", log)]
+        boundaries = [0, *cuts, start/fps]
+        target = profile["rules"].get("pace")
+        deviations = [{"at": a, "seconds": round(b-a, 3), "target": target}
+                      for a,b in zip(boundaries, boundaries[1:])
+                      if target and abs(b-a-target) > target*.25]
+        subtitles = (work / "subs.srt").read_text(encoding="utf-8").strip().split("\n\n")
+        maximum = max(len(" ".join(c.splitlines()[2:]).split()) for c in subtitles)
+        report["style"] = {"estimatedCuts":cuts, "cutDeviations":deviations,
+                           "subtitleMode":cfg["subtitle"], "maxWordsPerCue":maximum,
+                           "placement":profile["rules"].get("captions","bottom") if cfg["subtitle"]=="burn" else None}
+    return report
 
 
 if __name__ == "__main__":

@@ -31,6 +31,8 @@
 /.agents/skills/buat-video/dashboard/*
 !/.agents/skills/buat-video/dashboard/index.html
 !/.agents/skills/buat-video/dashboard/app.js
+!/.agents/skills/buat-video/dashboard/training.js
+!/.agents/skills/buat-video/dashboard/training.css
 !/.agents/skills/buat-video/dashboard/icons.js
 !/.agents/skills/buat-video/dashboard/inter-tight.woff2
 !/.agents/skills/buat-video/dashboard/inter-tight-license.txt

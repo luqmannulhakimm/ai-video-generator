@@ -1,4 +1,5 @@
 import { icon as i, mark } from './icons.js';
+import { createTraining, savedChoices, styleSummary } from './training.js';
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) =>
@@ -12,10 +13,16 @@ const pages = {
   characters: 'Characters',
   memory: 'Memory',
   style: 'Visual style',
+  training: 'My styles',
   voice: 'Voice & audio',
   settings: 'Settings',
 };
-const route = () => (Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
+const route = () =>
+  location.hash.startsWith('#training/')
+    ? 'training'
+    : Object.hasOwn(pages, location.hash.slice(1))
+      ? location.hash.slice(1)
+      : 'overview';
 let data,
   s,
   page,
@@ -81,7 +88,7 @@ async function api(body) {
 }
 function navLink(key) {
   const label = key === 'history' ? 'Projects' : pages[key];
-  return `<a href="#${key}" aria-label="${label}" ${page === key ? 'aria-current="page"' : ''}>
+  return `<a href="#${key}" aria-label="${label}" ${page === key || (page === 'training' && key === 'style') ? 'aria-current="page"' : ''}>
       ${i(key === 'history' ? 'folder' : key, 28)}<span>${label}</span>
     </a>`;
 }
@@ -121,6 +128,25 @@ function head(title, desc = '', action = '') {
 const platforms = ['TikTok 9:16', 'YouTube 16:9', 'Reels 9:16', 'Shorts 9:16'];
 // Keep unfinished prompts in this tab. Only the settings pages change studio defaults.
 const draft = {};
+const training = createTraining({
+  $,
+  $$,
+  api,
+  esc,
+  i,
+  toast,
+  head,
+  copy,
+  modal,
+  dialog,
+  draft,
+  load,
+  date,
+  select,
+  input,
+  platforms,
+  perform,
+});
 function narrators() {
   const voices = new Map();
   if (!data.narrator) voices.set('', 'Studio default');
@@ -136,6 +162,13 @@ function composer() {
     : 'Why does the sky change color at sunset?';
   const voices = narrators();
   const choices = (current, options) => [...new Set([current, ...options])];
+  const saved = savedChoices(data);
+  if (draft.style?.startsWith('saved:') && !saved.some(([key]) => key === draft.style)) {
+    delete draft.style;
+    toast('That style is unavailable. Check the selection before copying.', true);
+  }
+  const selected = draft.style ?? (s.styleRef ? 'saved:' + s.styleRef : styleName());
+  const summary = styleSummary(data, selected);
   return `<section class="intro">
     <div class="dots" aria-hidden="true">${i('point', 12).repeat(4)}</div>
     <small>AI Video Generator</small>
@@ -143,11 +176,12 @@ function composer() {
     <form id="compose">
       <textarea name="topic" rows="2" aria-labelledby="question" placeholder="${example}" maxlength="2000" required>${esc(draft.topic)}</textarea>
       <div class="prompt-tools">
-        ${select('Visual style', 'style', draft.style ?? styleName(), choices(styleName(), styles), { icon: 'video' })}
+        ${select('Visual style', 'style', selected, [...choices(styleName(), styles), ...saved, ['my-styles', 'Manage my styles…']], { icon: 'video' })}
         ${select('Platform', 'platform', draft.platform ?? s.platform, choices(s.platform, platforms), { icon: 'mobile' })}
         ${select('Narrator', 'narrator', draft.narrator ?? data.narrator?.voice_id ?? '', [...voices], { icon: 'voice', short: voiceName })}
         <button type="submit" class="accent">${i('copy', 24)}Copy prompt</button>
       </div>
+      <div class="style-summary" aria-live="polite" ${summary ? '' : 'hidden'}>${esc(summary)}</div>
     </form>
     <p>Paste your prompt into Codex to start the video.</p>
   </section>`;
@@ -310,7 +344,7 @@ function detail(p) {
       '</small><h2>' +
       esc(p.topic) +
       '</h2><p>' +
-      [date(p.created), p.platform, voiceName(p.voice)].filter(Boolean).map(esc).join(' · ') +
+      [date(p.created), p.platform, voiceName(p.voice), p.styleRef].filter(Boolean).map(esc).join(' · ') +
       '</p>' +
       p.files
         .map(
@@ -572,7 +606,12 @@ const upload = (title, key, accept) =>
   '<label>' + title + '<input type="file" data-target="' + key + '" accept="' + accept + '"></label>';
 function style() {
   return (
-    head('Visual style', 'Set the look of your next video.') +
+    head(
+      'Visual style',
+      'Set the look of your next video.',
+      button('My styles', 'go:training', 'layers', 'accent'),
+    ) +
+    training.banner(data) +
     form(
       card(
         'Art direction',
@@ -892,6 +931,7 @@ function note(id) {
 async function load() {
   data = await api();
   s = data.settings;
+  await training.prepare(data, route());
   if (dialog.open) {
     document.body.appendChild($('#toast'));
     dialog.close();
@@ -913,7 +953,16 @@ function render() {
   document.body.classList.remove('setup');
   document.body.dataset.page = page;
   frame();
-  $('main').innerHTML = { overview, history, style, settings, voice, characters, memory }[page]();
+  $('main').innerHTML = {
+    overview,
+    history,
+    style,
+    settings,
+    voice,
+    characters,
+    memory,
+    training: training.view,
+  }[page]();
   if (page === 'history') applyFilter();
 }
 function search() {
@@ -987,6 +1036,8 @@ async function act(action) {
             '$create-video',
             '$create-video cli',
             '$create-video update',
+            '$create-video list my styles',
+            '$create-video create style from my reference clip',
             '$create-video settings gui off',
             '$create-video Find topics trending in Malaysia this week',
             '$create-video Why do stars twinkle? 30 seconds, Approval',
@@ -1138,6 +1189,7 @@ async function uploadFile(el) {
   return (await api({ action: 'upload', ext: f.name.slice(f.name.lastIndexOf('.')), data })).file;
 }
 async function send(form) {
+  if (form.matches('[data-training-form]')) return training.submit(form);
   const v = Object.fromEntries([...new FormData(form)].map(([k, x]) => [k, x.trim()]));
   for (const box of form.querySelectorAll('[type=checkbox]')) v[box.name] = box.checked;
   const id = form.dataset.id;
@@ -1150,7 +1202,9 @@ async function send(form) {
     return copy(
       [
         '$create-video Create a video about ' + v.topic,
-        'Visual style: ' + v.style,
+        v.style.startsWith('saved:')
+          ? 'Use saved style [' + v.style.slice(6) + ']'
+          : 'Visual style: ' + v.style,
         'Platform: ' + v.platform,
         'Language: ' + s.language,
         v.narrator && voice ? 'Narrator: ' + voice : '',
@@ -1223,6 +1277,10 @@ async function send(form) {
       if (s.tone === 'Santai' && v.tone === 'Casual') delete v.tone;
     }
     if (page === 'style') {
+      if (v.style !== styleName()) {
+        v.styleRef = null;
+        delete draft.style;
+      }
       if (s.style === 'Animasi penerangan' && v.style === styles[0]) delete v.style;
       for (const el of form.querySelectorAll('[type=file]'))
         if (el.files.length) v[el.dataset.target] = await uploadFile(el);
@@ -1265,9 +1323,19 @@ document.addEventListener('submit', (e) => {
 });
 document.addEventListener('change', (e) => {
   if (e.target.form?.id === 'compose') {
+    if (e.target.name === 'style') {
+      if (e.target.value === 'my-styles') {
+        location.hash = 'training';
+        return;
+      }
+      const label = $('.style-summary');
+      label.textContent = styleSummary(data, e.target.value);
+      label.hidden = !label.textContent;
+    }
     draft[e.target.name] = e.target.value;
     return;
   }
+  if (e.target.closest('.training')) return;
   if (e.target.name === 'version') {
     actor($('#actor').dataset.id, Number(e.target.value));
     $('#pick-version').focus({ preventScroll: true });

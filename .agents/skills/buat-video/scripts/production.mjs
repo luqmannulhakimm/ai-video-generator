@@ -4,6 +4,7 @@ import { check, checksum, fileTitle, hash, home, media, now, voice } from './wor
 import { recordingKey } from './narration.mjs';
 import { render } from './runtime.mjs';
 import { story } from './story.mjs';
+import { directions } from './style-profile.mjs';
 
 export function context(w, store, slug, review = story(w, store, slug)) {
   check(review.stage === 'approved', 'Review the latest script and storyboard first.');
@@ -64,6 +65,7 @@ function audioKey(ctx) {
     recording.digest,
     w.read(recording.file + '.json'),
     scenes.map((s) => [s.ms, s.vo]),
+    ...(ctx.config.styleProfile ? [ctx.config.styleProfile.rules.words ?? 5] : []),
   );
 }
 function sceneKey(ctx, n) {
@@ -76,6 +78,7 @@ function sceneKey(ctx, n) {
     config.width,
     config.height,
     config.fps,
+    ...(config.styleProfile ? [config.styleProfile] : []),
   );
 }
 function jobPath(ctx) {
@@ -173,9 +176,14 @@ export function prepare(ctx) {
     width,
     height,
     fps,
-    style,
+    style: ctx.config.styleProfile?.name || style,
+    styleGuide: directions(ctx.config, ctx.brief.seconds, ctx.scenes),
     actor,
-    shots: ctx.scenes.map((s, i) => ({ ...s, frames: ctx.frames[i] })),
+    shots: ctx.scenes.map((s, i) => ({
+      ...s,
+      frames: ctx.frames[i],
+      styleRules: ctx.config.styleProfile?.rules,
+    })),
   });
   checkpoint(ctx, 'plan', ctx.revision, plan);
   return { ...result, work, frames: ctx.frames, plan };
@@ -257,6 +265,10 @@ export function makeExport(ctx) {
       voice: voiceName,
       cover: w.has(cover) ? w.path(cover) : null,
     });
+    if (config.styleProfile) {
+      const guide = directions(config, ctx.brief.seconds, ctx.scenes);
+      qa.style = { ...qa.style, ref: guide.ref, notes: guide.notes, shotDeviations: guide.deviations };
+    }
     if (
       config.saveSrt &&
       w.has(recording.file + '.json') &&

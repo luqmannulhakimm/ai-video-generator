@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import { check, field, hash, media, slugify, source } from './workspace.mjs';
 import { validate } from './store.mjs';
+import { directions, describeRules } from './style-profile.mjs';
 import { defaultNarrator, onlineVoices } from './online.mjs';
 
 export function start(w, store, input) {
-  const { topic, angle, seconds, duration, browserVoice, ...overrides } = input;
+  const { topic, angle, seconds, duration, browserVoice, styleOverrides, ...overrides } = input;
   const title = field(topic, 'topic');
   check(!Object.hasOwn(overrides, 'gui'), 'Use settings gui on or off for this studio.');
+  if (overrides.style && !Object.hasOwn(overrides, 'styleRef')) overrides.styleRef = null;
   const config = validate({ ...store.settings(), ...overrides }, w);
   check(config.mode !== 'ask', 'Choose approval or persistence.');
   // An explicit recording or narrator for this video takes priority over studio defaults.
@@ -49,7 +51,8 @@ export function start(w, store, input) {
   };
   config.duration = typeof choice === 'number' ? choice : choice === 'best' ? 'best' : length;
   const base = slugify(title),
-    snapshot = store.snapshot(config);
+    snapshot = store.snapshot(config, styleOverrides);
+  const styleGuide = directions(snapshot, length);
   let slug = base;
   for (
     let n = 2;
@@ -64,10 +67,10 @@ export function start(w, store, input) {
   fs.mkdirSync(w.path(folder));
   fs.mkdirSync(w.path(media + '/' + slug));
   w.write(folder + '/project.json', brief);
-  return { slug, folder, brief, config: snapshot, stage: 'draft-script' };
+  return { slug, folder, brief, config: snapshot, styleGuide, stage: 'draft-script' };
 }
 
-function renderBoard(brief, script, scenes) {
+function renderBoard(brief, script, scenes, profile) {
   check(Array.isArray(scenes) && scenes.length, 'Provide at least one scene.');
   const clean = (text) => text.replace(/\s+/gu, ' ').trim();
   const cell = (text) => text.replaceAll('|', '\\|');
@@ -98,6 +101,7 @@ function renderBoard(brief, script, scenes) {
     '',
     `${brief.seconds} ${malay ? 'saat' : 'seconds'} · ${brief.platform} · ${brief.language} · ${brief.voice.name}`,
     '',
+    ...(profile ? [profile.name + ' [' + profile.ref + '] · ' + describeRules(profile.rules), ''] : []),
     malay
       ? '| Babak | Saat | Suara latar | Visual dan aksi | Kamera |'
       : '| Scene | Seconds | Narration | Visuals and action | Camera |',
@@ -136,7 +140,8 @@ export function story(w, store, slug, action = 'status', revision) {
     w.write(file, state);
   }
   if (!facts || !script) return stop('draft-script', 'Complete the brief and script first.');
-  const scriptId = hash(brief, facts, script);
+  const hook = config.styleProfile?.rules.hook;
+  const scriptId = hook ? hash(brief, facts, script, hook) : hash(brief, facts, script);
   if (['approve-script', 'auto-script'].includes(action)) {
     if (state.script !== scriptId) {
       delete state.board;
@@ -150,7 +155,7 @@ export function story(w, store, slug, action = 'status', revision) {
     return stop('review-script', 'Review the current script first.', scriptId);
   result.scriptId = scriptId;
   if (action === 'board') {
-    const content = renderBoard(brief, script, w.json(scenes)),
+    const content = renderBoard(brief, script, w.json(scenes), config.styleProfile),
       previous = w.read(board);
     check(
       previous === null || previous === content || hash(previous) === state.generated,
@@ -171,9 +176,10 @@ export function story(w, store, slug, action = 'status', revision) {
     !content ||
     !w.has(scenes) ||
     state.generated !== hash(content) ||
-    content !== renderBoard(brief, script, w.json(scenes))
+    content !== renderBoard(brief, script, w.json(scenes), config.styleProfile)
   )
     return stop('build-board', 'Build and review the current storyboard first.');
+  if (config.styleProfile) result.styleGuide = directions(config, brief.seconds, w.json(scenes));
   const boardId = hash(scriptId, content);
   if (['approve-board', 'auto-board'].includes(action)) decide('board', boardId);
   if (state.board !== boardId || !allowed('board', boardId))

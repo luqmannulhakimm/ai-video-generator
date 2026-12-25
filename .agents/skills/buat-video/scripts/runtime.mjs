@@ -34,10 +34,12 @@ export function installRuntime(w) {
   execute(path, ['-m', 'pip', 'install', '--disable-pip-version-check', '-r', script('requirements.txt')]);
   return probe(w);
 }
-export function render(w, op, params = {}) {
-  const python =
-    process.env.BUAT_VIDEO_PYTHON ||
+export function runtimePython(w) {
+  return process.env.BUAT_VIDEO_PYTHON ||
     (existsSync(pythonPath(w)) ? pythonPath(w) : windows ? 'python' : 'python3');
+}
+export function render(w, op, params = {}) {
+  const python = runtimePython(w);
   return JSON.parse(execute(python, [script('render.py')], JSON.stringify({ ...params, op })));
 }
 export function probe(w) {
