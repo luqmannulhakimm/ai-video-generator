@@ -75,16 +75,16 @@ For a foreground dashboard run `node dashboard.mjs --root "../Video Studio" --op
 
 Hover over a sidebar icon or focus it with the keyboard to see its label. On smaller screens, use **More** in the bottom bar for the full menu. Use **Ctrl+K** or **⌘K** to find a project.
 
-Paste the copied prompt into Codex in your studio folder. The three choices in the prompt apply to that video only. To change defaults for future projects, use **Visual style**, **Voice & audio** or **Settings**. Existing projects keep their snapshots. Reload the dashboard after changes from chat. A studio switch opens a separate workspace. Use that folder in Codex as well.
+Open your studio folder in an AI agent that supports this skill and paste the copied prompt into the chat. The three choices in the prompt apply to that video only. To change defaults for future projects, use **Visual style**, **Voice & audio** or **Settings**. Existing projects keep their snapshots. Reload the dashboard after changes from chat. When you switch studios, open the new folder in your AI agent as well.
 
 ## Video Training
 
 Open **Visual style → My styles → New style**. Give the style a name and add a local video or an existing export. Choose up to five MP4, MOV or WebM references, each up to 256 MB. Select a segment of 0.5–60 seconds per clip. Keep as many named styles as you like. Use footage you have permission to reference.
 
 1. Select a primary clip and the characteristics to use from each example. **Analyse clips** estimates cuts, pace, colours and low motion locally. The studio stores a silent segment and timestamped samples under `.buat-video/styles/`. Your originals stay untouched.
-2. Review the suggestions, resolve conflicts and edit or ignore any field. For optional AI interpretation, inspect the contact sheets under **Analyse with Codex**. Paste the prompt in Codex to share the selected samples and notes, then reload the draft. You can also enter rules manually without sharing anything.
+2. Review the suggestions, resolve conflicts and edit or ignore any field. For optional AI analysis, inspect the contact sheets under **Analyse with your AI agent**. Send the prompt to your AI agent to share the selected samples and notes, then reload the draft. You can also enter rules manually without sharing anything.
 3. **Preview 8s** renders a silent motion graphic on a different topic. Check movement, rhythm, colours and caption layout beside the reference. **Storyboard only** works without a media runtime. Approve the result to save a version.
-4. **Use style** selects that version in the prompt composer. Paste the copied prompt into Codex to produce a new video. Set a studio default separately. Editing an approved style creates a new draft. Existing productions keep their saved version and earlier exports.
+4. **Use style** selects that version in the prompt composer. Paste the copied prompt into your AI agent’s chat to produce a new video. Set a studio default separately. Editing an approved style creates a new draft. Existing productions keep their saved version and earlier exports.
 
 Try `$create-video Kenapa ais terapung? Guna gaya explainer-bm@1, 30 saat.` after saving the corresponding style. The style guides script structure, shots and visual direction. The renderer applies supported motion and subtitle settings. These profiles keep editable instructions. They do not train model weights or clone voices.
 

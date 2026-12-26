@@ -183,7 +183,7 @@ function composer() {
       </div>
       <div class="style-summary" aria-live="polite" ${summary ? '' : 'hidden'}>${esc(summary)}</div>
     </form>
-    <p>Paste your prompt into Codex to start the video.</p>
+    <p>Paste the prompt into your AI agent’s chat to start your video.</p>
   </section>`;
 }
 function project(p) {
@@ -732,7 +732,7 @@ function settings() {
         button('Stop dashboard', 'stop', 'close') +
         (!h.render.ok ? button('Install runtime', 'runtime', 'plus') : '') +
         '</div></div>',
-      'Each studio uses a separate folder and database. Open that same folder in Codex to create videos.',
+      'Each studio has its own folder and database. Open this folder in your AI agent to create videos.',
     )
   );
 }
@@ -750,7 +750,7 @@ function voice() {
       status('Browser voices for ' + s.language, online || 'Choose BM Malaysia or English') +
       '<p>Online narration uses the approved script to create audio and a timed transcript. ' +
       'Voice quality can vary. <a href="https://www.oropus.com/#text-to-speech" target="_blank" rel="noopener noreferrer">Open Oropus</a></p></div>',
-    'Auto offers a browser voice if ElevenLabs is unavailable. Codex checks with you before sharing the script. Saving here keeps your ElevenLabs voice.',
+    'Auto offers a browser voice if ElevenLabs is unavailable. Your AI agent will ask before sharing the script. Your saved ElevenLabs voice stays available.',
   );
   return (
     head('Voice & audio', 'Choose the narrator and sound for new videos.') +
@@ -780,7 +780,7 @@ function voice() {
             input('Voice name', 'name', s.voice?.name) +
             input('Voice ID', 'voice_id', s.voice?.voice_id) +
             input('Model ID', 'model', s.model, 'text', 'placeholder="Provider default"'),
-          'Voice lookup uses your ElevenLabs connection in Codex. Verification checks access without generating audio.',
+          'Voice search uses the ElevenLabs MCP connection. Verification checks access without generating audio.',
         ) +
         card(
           'Sound direction',
@@ -894,7 +894,7 @@ function memory() {
           idea ? 'No saved ideas' : 'No saved preferences',
           idea
             ? 'Keep topics and opening lines here for your next video.'
-            : 'Add a direction you want Codex to remember across projects.',
+            : 'Add a preference for your AI agent to remember across projects.',
         ))
   );
 }
@@ -917,7 +917,7 @@ function note(id) {
           input('Seconds', 'seconds', n.seconds, 'number', 'min=1') +
           '</div>'
         : input(
-            'What should Codex remember?',
+            'What should your AI agent remember?',
             'text',
             n.text,
             'text',
@@ -1030,8 +1030,8 @@ async function act(action) {
       return;
     case 'help':
       modal(
-        'Create in Codex chat',
-        '<p>Use the dashboard to manage your studio. Open the studio folder in Codex and paste a prompt to start or resume production.</p>' +
+        'Create with your AI agent',
+        '<p>Open this studio folder in your AI agent. Copy a prompt below and paste it into the chat to start or resume a video.</p>' +
           [
             '$create-video',
             '$create-video cli',
@@ -1083,13 +1083,13 @@ async function act(action) {
       );
     case 'stopNow':
       await api({ action: 'stop' });
-      return showStopped('Use $create-video dashboard in Codex to open it again.');
+      return showStopped('Send $create-video dashboard to your AI agent to reopen the dashboard.');
     case 'switch':
       return modal(
         'Switch studio',
         '<form id="switch">' +
           input('Absolute folder path', 'root', '', 'text', 'required') +
-          '<p>Open only trusted folders. The studio can run local Python tools. A new folder will ask for setup. Use the same folder in Codex.</p><div class="controls">' +
+          '<p>Open only trusted folders. The studio can run local Python tools. A new folder will ask for setup. Use the same folder with your AI agent.</p><div class="controls">' +
           submit('Open trusted folder') +
           '</div></form>',
       );
@@ -1211,7 +1211,7 @@ async function send(form) {
       ]
         .filter(Boolean)
         .join('\n'),
-      'Prompt copied. Paste it into Codex chat.',
+      'Prompt copied. Paste it into your AI agent’s chat.',
     );
   }
   if (form.id === 'switch') {
@@ -1301,7 +1301,7 @@ async function perform(work) {
   try {
     await work();
   } catch (err) {
-    if ($('#matches')) $('#matches').textContent = 'Check your ElevenLabs MCP connection in Codex.';
+    if ($('#matches')) $('#matches').textContent = 'Check your ElevenLabs MCP connection.';
     toast(err.message, true);
   } finally {
     busy = false;

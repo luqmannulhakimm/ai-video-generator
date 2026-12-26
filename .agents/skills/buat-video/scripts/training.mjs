@@ -516,7 +516,7 @@ export async function training(w, db, op, id, input = {}, options = {}) {
   if (op === 'apply') return db.transaction(() => applyProfile(db, id, input.project, confirmed));
   if (op === 'show') return styleDetail(w, db, id, link);
   if (op === 'evidence') {
-    check(confirmed, 'Confirm the selected contact sheets before sharing them with Codex.');
+    check(confirmed, 'Confirm the selected contact sheets before sharing them with your AI agent.');
     const detail = styleDetail(w, db, id);
     check(
       detail.draft?.stage === 'review' && detail.clips.length && detail.clips.every((c) => c.sheet),

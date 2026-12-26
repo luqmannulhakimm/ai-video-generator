@@ -335,7 +335,7 @@ export function createTraining({
       ${style.clips.map(clipCard).join('')}
       ${style.clips.length < 5 ? dropzone() : ''}
       ${style.clips.length ? input('Overall direction', 'notes', style.draft.notes, 'text', 'maxlength="280" placeholder="Use pacing from A and colour from B"') : ''}
-      <p>Analysis runs locally. Audio is excluded. You decide whether to share sample frames with Codex.</p>
+      <p>Analysis runs locally. Audio is excluded. You decide whether to share sample frames with your AI agent.</p>
       <div class="controls">${btn('Enter rules manually', 'step:review', '', 'plain')}
       ${style.clips.length ? btn('Save clip settings', 'configure') + submitBtn('Analyse clips', 'spark') : ''}</div></form>`;
   }
@@ -364,7 +364,7 @@ export function createTraining({
          }</div>`,
         )
         .join('')}
-      ${style.clips.every((c) => c.sheet) && style.draft.stage === 'review' ? btn('Analyse with Codex', 'ai', 'spark') : ''}
+      ${style.clips.every((c) => c.sheet) && style.draft.stage === 'review' ? btn('Analyse with your AI agent', 'ai', 'spark') : ''}
       </aside>`;
   }
 
@@ -409,7 +409,7 @@ export function createTraining({
   }
   function reviewPage() {
     return `<div class="train-review ${style.clips.length ? '' : 'solo'}"><form class="card" data-training-form="review"><h2>Review style rules</h2>
-      <p>Keep a suggestion, change it or leave it empty. Shot detection and motion are estimates. Enter story and framing directions yourself or ask Codex.</p>
+      <p>Keep a suggestion, change it or leave it empty. Shot detection and motion are estimates. Enter story and framing directions yourself or ask your AI agent for suggestions.</p>
       ${style.draft.notes ? `<p>${esc(style.draft.notes)}</p>` : ''}
       ${Object.entries(style.fields).map(ruleRow).join('')}
       <div class="controls">${btn('Back', 'step:references')}${submitBtn('Save rules & continue')}</div></form>
@@ -417,8 +417,8 @@ export function createTraining({
   }
   function aiDialog() {
     modal(
-      'Review samples for Codex',
-      `<div class="training"><p>Only the contact sheets shown here, selected categories, notes and timing data are needed. Pasting the request in Codex authorises it to review those samples. No source audio or video is needed.</p>
+      'Review samples before sharing',
+      `<div class="training"><p>Sending the prompt gives your AI agent permission to review only the contact sheets shown here, selected categories, notes and timing data. The original audio and video are not needed.</p>
       ${style.clips
         .map(
           (
@@ -427,7 +427,7 @@ export function createTraining({
         <img src="${c.sheet}" alt="Six timestamped frames from ${esc(c.name)}"></section>`,
         )
         .join('')}
-      <p>After Codex saves its suggestions, reload this draft to review them before approval.</p>
+      <p>After your AI agent saves its suggestions, reload this draft to review them before approval.</p>
       <div class="controls">${btn('Copy analysis prompt', 'ai-copy', 'copy', 'accent')}${btn('Reload draft', 'reload', 'refresh')}</div></div>`,
       true,
     );
@@ -745,7 +745,7 @@ export function createTraining({
       case 'apply-now':
         await action('apply', { project: arg }, v.ref, true);
         await refresh();
-        return toast('Project updated. Resume it in Codex.');
+        return toast('Project updated. Ask your AI agent to resume it.');
       case 'archive':
       case 'restore':
         await call(op);

@@ -14,8 +14,8 @@ async function withMcp(work) {
   const incoming = lines[Symbol.asyncIterator]();
   let id = 0,
     failure;
-  proc.on('error', (e) => {
-    failure = e;
+  proc.on('error', (cause) => {
+    failure = Error('Could not start the local MCP bridge. Check your ElevenLabs setup.', { cause });
     lines.close();
   });
   proc.stdin.on('error', (e) => {
@@ -31,11 +31,11 @@ async function withMcp(work) {
     send({ method, id: expected, params });
     for (;;) {
       const line = await incoming.next();
-      if (line.done) throw failure || Error('Cannot reach Codex MCP.');
+      if (line.done) throw failure || Error('Cannot reach the local MCP bridge.');
       const msg = JSON.parse(line.value);
-      if (msg.method && msg.id != null) throw Error('Complete the MCP request in Codex.');
+      if (msg.method && msg.id != null) throw Error('Complete the MCP request in your AI agent.');
       if (msg.id !== expected) continue;
-      check(!msg.error, msg.error?.message || 'Codex MCP error.');
+      check(!msg.error, msg.error?.message || 'The MCP request failed.');
       return msg.result;
     }
   }
@@ -55,7 +55,7 @@ async function withMcp(work) {
     });
     const tools = list.data.find((s) => s.name === server)?.tools ?? {};
     const invoke = async (tool, args) => {
-      check(tools[tool], 'Missing ' + tool + '. Check the ElevenLabs MCP connection in Codex.');
+      check(tools[tool], 'Missing ' + tool + '. Check your ElevenLabs MCP connection.');
       const res = await call('mcpServer/tool/call', { threadId, server, tool, arguments: args });
       check(!res.isError, 'ElevenLabs request failed. Check access and request status.');
       if (res.structuredContent) return res.structuredContent;
@@ -87,7 +87,7 @@ export async function searchVoices(search, selected = null) {
     collect(result);
     if (selected) {
       const existing = voices.get(selected.voice_id);
-      check(existing, 'Voice ID missing from ElevenLabs results. Verify access in Codex.');
+      check(existing, 'Voice ID missing from ElevenLabs results. Check your ElevenLabs access.');
       return existing;
     }
     return [...voices.values()];
@@ -104,7 +104,7 @@ export async function mcpSpeech(ctx, action, estimate) {
       return invoke('creative_get_flow_run_status', { flow_id, session_ids });
     }
     const tool = 'creative_generate_speech';
-    check(tools[tool]?.inputSchema?.properties?.estimate_only, 'Check estimate support in Codex.');
+    check(tools[tool]?.inputSchema?.properties?.estimate_only, 'Check whether the ElevenLabs MCP tool supports estimates.');
     const args = {
       voice_id: config.voice.voice_id,
       prompt: script,
