@@ -63,7 +63,8 @@ For a foreground dashboard run `node dashboard.mjs --root "../Video Studio" --op
 | Page | Controls |
 | --- | --- |
 | Overview | Enter a topic, pick a visual style, platform and narrator, then select **Copy prompt**. Browse recent exports and unfinished projects below. |
-| Project history | Search, filter, play video, download files, open folders and copy chat prompts |
+| Project history | Search, filter, open an export in the video editor or resume a work in progress |
+| Video editor | Click or draw on a video, manage timestamped notes, attach references, copy an edit prompt and download project files |
 | Characters | Save appearance and image references, edit versions and select a default |
 | Memory | Manage persistent preferences and saved ideas, export JSON and reset categories |
 | Visual style | Select a preset or custom direction, brand, palette, font, watermark and closing line |
@@ -74,6 +75,18 @@ For a foreground dashboard run `node dashboard.mjs --root "../Video Studio" --op
 Hover over a sidebar icon or focus it with the keyboard to see its label. On smaller screens, use **More** in the bottom bar for the full menu. Use **Ctrl+K** or **⌘K** to find a project.
 
 Open your studio folder in an AI agent that supports this skill and paste the copied prompt into the chat. The three choices in the prompt apply to that video only. To change defaults for future projects, use **Visual style**, **Voice & audio** or **Settings**. Existing projects keep their snapshots. Reload the dashboard after changes from chat. When you switch studios, open the new folder in your AI agent as well.
+
+## Edit an exported video
+
+1. Select a video in **Recent exports** or **Project history**. Use **Project files** for downloads, other available cuts and the output folder.
+2. Click or tap an object in the video to pause and pin it. Drag directly on the picture to draw. A note opens at that timestamp. You can keep drawing while the note is open.
+3. Describe the change, attach any references with the paperclip and select **Add**. Use the curved arrow to undo the last mark. Close the note with **×** to cancel.
+4. **Edit notes** lists saved instructions in time order, with scene numbers when the matching storyboard is available. Select a note to revisit its frame, edit the drawing or text and choose **Save**. Use the trash icon to remove a note.
+5. Select **Copy prompt** and paste it into an AI agent with access to the same studio. The prompt includes timestamps and paths to the marked frames. The agent runs `studio edits ID` to check the MP4 and references, then works on a new version. The original video stays intact.
+
+Click or drag on the timeline to seek. Use the left and right arrow keys to move by 0.1 seconds, or hold **Shift** to move by a second. To add a time-only note, focus the video with **Tab** and press **Enter**. Press **Ctrl+Enter** or **⌘+Enter** to save a note.
+
+Drafts stay in this browser for the current localhost address, studio and export. Each note can include up to five images, video clips, audio files, SRT, TXT or PDF files of up to 256 MB each. Attachments are copied into the studio when selected. Removing a note or attachment from the draft keeps local copies for previously copied prompts. Prompts include local paths. Only share them with an agent you trust.
 
 ## Video Training
 
@@ -126,6 +139,8 @@ Video Studio/
 │   ├── studio.sqlite
 │   ├── characters/
 │   ├── brand/
+│   ├── edits/
+│   ├── requests/
 │   ├── backups/
 │   └── work/
 ├── studio/
@@ -171,7 +186,9 @@ For a manual update, run `git pull --ff-only` from the repository on `main`. For
 Run the tests from the clone with
 
 ```sh
-node --test tests/dashboard.test.mjs tests/studio.test.mjs tests/training.test.mjs tests/update.test.mjs
+node --test tests/*.test.mjs
 ```
 
 For full offline media tests set `CREATE_VIDEO_PYTHON` to the absolute path of the prepared Python interpreter and `STUDIO_MEDIA_TESTS` to `1` first. Tests create temporary studios and use synthetic audio. They never call paid voice generation.
+
+To include the video editor browser tests, install Google Chrome and the optional test dependency with `npm install --no-save --no-package-lock playwright`. Set `STUDIO_BROWSER_TESTS` to `1` and use the same Python interpreter. The tests run in a temporary browser profile with local test videos.

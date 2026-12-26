@@ -15,6 +15,7 @@ import { defaults, openStore } from './store.mjs';
 import { hasDesktop, openDashboard, stopDashboards } from './gui.mjs';
 import { updateSkill } from './update.mjs';
 import { start, story } from './story.mjs';
+import { readEdits } from './edits.mjs';
 import { training } from './training.mjs';
 import { installRuntime, probe } from './runtime.mjs';
 import { attach, attachOnline, begin, generate, requireElevenLabs, verifyAPI } from './narration.mjs';
@@ -222,6 +223,7 @@ async function main() {
     if (action === 'runtime') return installRuntime(w);
     if (action === 'history') return history(w, store);
     if (action === 'project') return store.project(key);
+    if (action === 'edits') return readEdits(w, store, key);
     if (action === 'styles') {
       const input = flags.input ? readInput() : {};
       for (const field of ['name', 'topic', 'project', 'clip', 'notes', 'note', 'primary'])

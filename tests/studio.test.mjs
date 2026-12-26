@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { hash } from '../.agents/skills/create-video/scripts/workspace.mjs';
+import { hash, workspace } from '../.agents/skills/create-video/scripts/workspace.mjs';
+import { openStore } from '../.agents/skills/create-video/scripts/store.mjs';
+import { exportKey, saveEdits } from '../.agents/skills/create-video/scripts/edits.mjs';
 import { hasDesktop } from '../.agents/skills/create-video/scripts/gui.mjs';
 import { onlineVoices, readTranscript } from '../.agents/skills/create-video/scripts/online.mjs';
 
@@ -284,6 +286,77 @@ test('headless environments do not qualify for automatic startup', () => {
   assert.equal(hasDesktop({ DISPLAY: ':0', SSH_CONNECTION: 'remote' }, 'linux'), false);
   assert.equal(hasDesktop({ CI: 'true' }, 'darwin'), false);
   assert.equal(hasDesktop({ SESSIONNAME: 'Services' }, 'win32'), false);
+});
+
+test('legacy preset labels resolve to English without replacing custom directions', (t) => {
+  const { call } = harness(t);
+  const legacy = call('setup', { style: 'Animasi penerangan', tone: 'Santai' }).settings;
+  assert.equal(legacy.style, 'Explainer animation');
+  assert.equal(legacy.tone, 'Casual');
+  call('settings', { style: 'Watercolor with pencil outlines' });
+  assert.equal(call('settings').style, 'Watercolor with pencil outlines');
+});
+
+test('editor uses half-open scene ranges and never applies a newer storyboard to a previous export', async (t) => {
+  const { call, root, approve, join, write } = harness(t);
+  call('setup', { voice: fixture });
+  const { slug, folder } = approve();
+  const revision = call('status ' + slug).revision;
+  const w = workspace(root);
+  const db = await openStore(w);
+  t.after(() => db.close());
+  for (const version of [revision, 'older']) {
+    const dir = 'output/' + version;
+    fs.mkdirSync(join(dir));
+    write(dir + '/Movie.mp4', version);
+    db.finish(slug, version, dir, fixture.name);
+  }
+  const keyFor = (rev) =>
+    exportKey(slug, db.get('SELECT * FROM artifacts WHERE slug=? AND revision=?', slug, rev));
+  const input = {
+    slug,
+    key: keyFor(revision),
+    durationMs: 2000,
+    notes: [
+      { startMs: 1000, endMs: 2000, text: 'End on a close-up.' },
+      { startMs: 0, endMs: 1000, text: 'Use the wide angle.' },
+      { startMs: 750, endMs: 1100, text: 'Remove the flash.' },
+    ],
+  };
+  const { id } = saveEdits(w, db, input);
+  const request = call('edits ' + id);
+  assert.ok(request.currentBoardMatches);
+  assert.equal(request.file, 'output/' + revision + '/Movie.mp4');
+  assert.deepEqual(
+    request.sections.map((s) => s.scenes),
+    [[1], [1, 2], [2]],
+  );
+  const annotations = [1900, 1000, 999, 0, 1999].map((atMs) => ({
+    atMs,
+    startMs: 0,
+    endMs: 1,
+    text: 'Remove the label.',
+  }));
+  const anchored = saveEdits(w, db, { ...input, notes: annotations });
+  assert.deepEqual(
+    call('edits ' + anchored.id).sections.map((s) => [s.atMs, s.scenes, s.startMs, s.endMs]),
+    [
+      [0, [1], 0, 1000],
+      [999, [1], 0, 1000],
+      [1000, [2], 1000, 2000],
+      [1900, [2], 1000, 2000],
+      [1999, [2], 1000, 2000],
+    ],
+  );
+  assert.match(anchored.prompt, /3\. 00:01\.000 \(scene 2\) — Remove the label/);
+  assert.throws(() => saveEdits(w, db, { ...input, durationMs: 3000 }), /duration/);
+  const older = call('edits ' + saveEdits(w, db, { ...input, key: keyFor('older') }).id);
+  assert.equal(older.currentBoardMatches, false);
+  assert.ok(older.sections.every((s) => !s.scenes.length));
+  write(folder + '/script.md', 'A different script.');
+  assert.equal(call('edits ' + id).currentBoardMatches, false);
+  write('.create-video/requests/edit-' + id + '.json', { ...request, slug: 'other' });
+  assert.match(call('edits ' + id, null, true), /request changed/);
 });
 
 test('character snapshots and per-video choices stay separate from studio defaults', (t) => {

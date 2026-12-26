@@ -15,6 +15,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { checksum } from '../.agents/skills/create-video/scripts/workspace.mjs';
 
 test('installed dashboard shares local settings, memory, projects and range playback with the CLI', async (t) => {
   const tmp = mkdtempSync(join(tmpdir(), 'video-dashboard-'));
@@ -49,8 +50,19 @@ test('installed dashboard shares local settings, memory, projects and range play
     assert.equal(r.status, 200, await r.text());
   };
   const cli = (...args) =>
-    JSON.parse(execFileSync(process.execPath, [entry, ...args, '--root', root], { encoding: 'utf8' }));
-  for (const path of ['', 'app.js', 'icons.js', 'style.css', 'inter-tight-license.txt'])
+    JSON.parse(
+      execFileSync(process.execPath, [entry, ...args, '--root', root], { encoding: 'utf8', stdio: 'pipe' }),
+    );
+  for (const path of [
+    '',
+    'app.js',
+    'icons.js',
+    'style.css',
+    'editor.js',
+    'markup.js',
+    'editor.css',
+    'inter-tight-license.txt',
+  ])
     assert.equal((await fetch(url + path)).status, 200);
   const font = await fetch(url + 'inter-tight.woff2');
   assert.equal(font.headers.get('content-type'), 'font/woff2');
@@ -102,12 +114,123 @@ test('installed dashboard shares local settings, memory, projects and range play
   const f = 'My videos/Demo/Demo.mp4';
   mkdirSync(join(root, 'My videos/Demo'));
   writeFileSync(join(root, f), '0123456789');
-  db.prepare('INSERT INTO artifacts VALUES(?,?,?,?,?)').run(pr.slug, 'sample', f, 'fixture', 10);
+  db.prepare('INSERT INTO artifacts VALUES(?,?,?,?,?)').run(
+    pr.slug,
+    'sample',
+    f,
+    checksum(join(root, f)),
+    10,
+  );
   db.close();
   const file = (await state()).projects[0].files[0];
   const clip = await fetch(new URL(file.url, url), { headers: { Range: 'bytes=3-5' } });
   assert.equal(clip.status, 206);
   assert.equal(await clip.text(), '345');
+  await t.test('editor binds references and prompt snapshots to one exact MP4', async (editor) => {
+    const target = { slug: pr.slug, key: file.key };
+    const upload = (name, override = {}) =>
+      fetch(url + 'api/edit-attachment', {
+        method: 'POST',
+        headers: {
+          ...headers,
+          'Content-Type': 'application/octet-stream',
+          'X-Attachment': encodeURIComponent(JSON.stringify({ ...target, name })),
+          ...override,
+        },
+        body: 'Midnight blue',
+      });
+    assert.equal((await upload('sample.txt', { Origin: 'https://example.org' })).status, 403);
+    assert.equal((await upload('sample.txt', { 'X-Studio': '' })).status, 404);
+    assert.equal((await upload('../notes.txt')).status, 400);
+    assert.equal((await upload('run.js')).status, 400);
+    const ref = await (await upload('Brand notes.txt')).json();
+    const note = { startMs: 1450, endMs: 4200, text: 'Change the title color.', attachments: [ref] };
+    const req = { action: 'edits', ...target, durationMs: 38000, notes: [note] };
+    await editor.test(
+      'marked frames keep their time, target and verified image separately from attachments',
+      async () => {
+        const image = await (await upload('Marked frame 1500ms.jpg')).json();
+        const area = { tool: 'box', left: 0.2, top: 0.3, right: 0.4, bottom: 0.5 };
+        const mark = { atMs: 1500, image, regions: [area] };
+        const marked = (extra = {}) => send({ ...req, notes: [{ ...note, mark: { ...mark, ...extra } }] });
+        for (const invalid of [
+          { atMs: 1449 },
+          { atMs: 4200 },
+          { atMs: 1650.1 },
+          { image: ref },
+          { image: { ...image, id: '../other.jpg' } },
+          { regions: [] },
+          { regions: [{ ...area, tool: 'other' }] },
+          { regions: [{ ...area, right: 1.1 }] },
+          { regions: [{ ...area, left: 0.6 }] },
+        ])
+          assert.equal((await marked(invalid)).status, 400);
+        const { id, prompt } = await (await marked()).json();
+        const section = cli('edits', id).sections[0];
+        assert.equal(section.mark.atMs, 1500);
+        assert.deepEqual(section.mark.regions, [area]);
+        assert.equal(section.attachments[0].id, ref.id);
+        assert.ok(prompt.includes('00:01.500') && prompt.includes(section.mark.image.file));
+        assert.ok(prompt.includes('box (20%, 30%) to (40%, 50%)'));
+        assert.equal((await fetch(url + section.mark.image.file)).status, 404);
+        const pin = { atMs: 1500, mark, text: 'Hide the logo.' };
+        const annotate = (...notes) => send({ ...req, notes });
+        for (const atMs of [-1, 1.5, null, '1500', 38000])
+          assert.equal((await annotate({ atMs, text: 'Remove the label.' })).status, 400);
+        assert.equal((await annotate({ ...pin, atMs: 1501 })).status, 400);
+        const result = await (
+          await annotate(
+            { atMs: 37999, text: 'Fade out.' },
+            pin,
+            { atMs: 1500, text: 'Keep the title.' },
+            { atMs: 0, text: 'Fade in.' },
+          )
+        ).json();
+        const anchored = cli('edits', result.id).sections;
+        assert.deepEqual(
+          anchored.map((s) => s.atMs),
+          [0, 1500, 1500, 37999],
+        );
+        assert.equal(anchored[1].mark.image.id, image.id);
+        assert.equal(anchored[2].text, 'Keep the title.');
+        assert.ok(anchored.every((s) => !s.scenes.length && s.startMs == null && s.endMs == null));
+        assert.match(result.prompt, /2\. 00:01\.500 — Hide the logo/);
+        writeFileSync(join(root, section.mark.image.file), 'Changed frame');
+        assert.throws(() => cli('edits', id), /Attachment changed/);
+      },
+    );
+    for (const change of [
+      { slug: 'other' },
+      { key: 'other' },
+      { notes: [] },
+      { notes: [{ ...note, text: ' ' }] },
+      { notes: [{ ...note, startMs: -1 }] },
+      { notes: [{ ...note, startMs: note.endMs }] },
+      { notes: [{ ...note, endMs: 38001 }] },
+      { notes: [{ ...note, attachments: [{ ...ref, id: '../other.txt' }] }] },
+    ])
+      assert.equal((await send({ ...req, ...change })).status, 400);
+    const { id, prompt } = await (await send(req)).json();
+    assert.ok(prompt.startsWith('$create-video Edit project demo'));
+    assert.ok(
+      prompt.includes(JSON.stringify(root)) && prompt.includes(f) && prompt.includes('revision sample'),
+    );
+    assert.ok(prompt.includes('00:01.450 – 00:04.200') && prompt.includes(ref.name));
+    const request = cli('edits', id);
+    assert.equal(request.currentBoardMatches, false);
+    assert.deepEqual(request.sections[0].scenes, []);
+    const path = request.sections[0].attachments[0].file;
+    assert.equal(readFileSync(join(root, path), 'utf8'), 'Midnight blue');
+    assert.equal((await fetch(url + path)).status, 404);
+    const changed = await (await send({ ...req, notes: [{ ...note, text: 'Move the title.' }] })).json();
+    assert.notEqual(changed.id, id);
+    assert.equal(cli('edits', id).sections[0].text, note.text);
+    writeFileSync(join(root, path), 'Modified reference');
+    assert.throws(() => cli('edits', id), /Attachment changed/);
+    writeFileSync(join(root, f), '9876543210');
+    assert.equal((await send(req)).status, 400);
+    assert.throws(() => cli('edits', id), /original export changed/);
+  });
   assert.equal((await fetch(url + '.create-video/studio.sqlite')).status, 404);
   assert.equal((await fetch(url + 'media/unknown')).status, 404);
   assert.equal((await send({ action: 'tts' })).status, 400);

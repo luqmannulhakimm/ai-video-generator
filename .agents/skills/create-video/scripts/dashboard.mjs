@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { workspace, resolveRoot, source, hash, check } from './workspace.mjs';
 import { openStore } from './store.mjs';
 import { status } from './production.mjs';
+import { exportKey, saveEdits, sequence, uploadAttachment } from './edits.mjs';
 import { defaultNarrator, onlineVoices } from './online.mjs';
 import { defaultPort, identityFor, runningDashboards, trackDashboard } from './gui.mjs';
 
@@ -34,6 +35,9 @@ const assets = new Map(
   [
     'index.html',
     'app.js',
+    'editor.css',
+    'editor.js',
+    'markup.js',
     'style.css',
     'training.css',
     'training.js',
@@ -153,15 +157,20 @@ async function state() {
         const brief = w.json(dir + '/project.json');
         const s = status(w, db, p.slug);
         const artifacts = db
-          .all('SELECT file,bytes,revision FROM artifacts WHERE slug=? ORDER BY rowid DESC', p.slug)
+          .all('SELECT file,bytes,revision,digest FROM artifacts WHERE slug=? ORDER BY rowid DESC', p.slug)
           .map((x) => {
             const asset = register(x.file, x.bytes);
+            if (asset?.ext === '.mp4') {
+              asset.key = exportKey(p.slug, x);
+              asset.folder = x.file.slice(0, x.file.lastIndexOf('/'));
+            }
             return asset && { ...asset, revision: x.revision };
           })
           .filter(Boolean);
         return {
           ...p,
           stage: s.stage,
+          sequence: sequence(w, p.slug, s),
           seconds: brief.seconds,
           platform: brief.platform,
           styleRef: db.project(p.slug).styleRef,
@@ -262,6 +271,14 @@ async function uploadReference(req) {
 }
 async function action(d) {
   switch (d.action) {
+    case 'edits': {
+      const db = await openStore(w);
+      try {
+        return saveEdits(w, db, d);
+      } finally {
+        db.close();
+      }
+    }
     case 'style':
       return styleAction(d);
     case 'stop':
@@ -452,12 +469,19 @@ const server = http.createServer(async (req, res) => {
     }
     if (
       req.method === 'POST' &&
-      path === '/api/reference' &&
+      (path === '/api/reference' || path === '/api/edit-attachment') &&
       req.headers['x-studio'] === '1' &&
       req.headers.origin === 'http://' + host &&
       req.headers['content-type'] === 'application/octet-stream'
     ) {
-      return json(200, await uploadReference(req));
+      if (path === '/api/reference') return json(200, await uploadReference(req));
+      check(w.has(w.dbFile), 'Set up the studio first.');
+      const db = await openStore(w);
+      try {
+        return json(200, await uploadAttachment(w, db, req));
+      } finally {
+        db.close();
+      }
     }
     if (
       req.method === 'POST' &&

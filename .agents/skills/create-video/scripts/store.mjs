@@ -49,6 +49,9 @@ export const defaults = {
 
 export function validate(config, w, requireAssets = true) {
   for (const key of Object.keys(config)) check(Object.hasOwn(defaults, key), 'Unknown setting: ' + key);
+  // Translate only the two former built-in defaults. Leave saved project snapshots and custom styles alone.
+  if (config.style === 'Animasi penerangan') config.style = defaults.style;
+  if (config.tone === 'Santai') config.tone = defaults.tone;
   for (const key of ['width', 'height'])
     check(
       Number.isSafeInteger(config[key]) && config[key] >= 64 && config[key] % 2 === 0,

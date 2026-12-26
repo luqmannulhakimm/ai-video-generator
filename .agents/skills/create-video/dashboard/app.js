@@ -1,5 +1,6 @@
 import { icon as i, mark } from './icons.js';
 import { createTraining, savedChoices, styleSummary } from './training.js';
+import { mountEditor } from './editor.js';
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) =>
@@ -10,6 +11,7 @@ const esc = (s) =>
 const pages = {
   overview: 'Overview',
   history: 'Project history',
+  editor: 'Video editor',
   characters: 'Characters',
   memory: 'Memory',
   style: 'Visual style',
@@ -17,12 +19,12 @@ const pages = {
   voice: 'Voice & audio',
   settings: 'Settings',
 };
-const route = () =>
-  location.hash.startsWith('#training/')
-    ? 'training'
-    : Object.hasOwn(pages, location.hash.slice(1))
-      ? location.hash.slice(1)
-      : 'overview';
+function route() {
+  const key = location.hash.slice(1);
+  if (key.startsWith('training/')) return 'training';
+  if (key.startsWith('editor/')) return 'editor';
+  return Object.hasOwn(pages, key) ? key : 'overview';
+}
 let data,
   s,
   page,
@@ -49,6 +51,9 @@ const styles = [
 const mode = () => ({ ask: 'Ask every time', approval: 'Approval', persistence: 'Persistence' })[s.mode];
 const filename = (path) => path?.split(/[\\/]/).pop();
 const asset = (p, ext) => p.files.find((a) => a.ext === ext);
+const movieFor = (p) =>
+  p.files.find((a) => a.ext === '.mp4' && a.revision === p.sequence?.revision) ?? asset(p, '.mp4');
+const editorLink = (p, movie) => '#editor/' + p.slug + '/' + movie.key;
 const button = (text, op, ico = '', cl = '') =>
   '<button type="button" data-do="' +
   esc(op) +
@@ -87,7 +92,8 @@ async function api(body) {
 }
 function navLink(key) {
   const label = key === 'history' ? 'Projects' : pages[key];
-  return `<a href="#${key}" aria-label="${label}" ${page === key || (page === 'training' && key === 'style') ? 'aria-current="page"' : ''}>
+  const current = { training: 'style', editor: 'history' }[page] ?? page;
+  return `<a href="#${key}" aria-label="${label}" ${current === key ? 'aria-current="page"' : ''}>
       ${i(key === 'history' ? 'folder' : key, 28)}<span>${label}</span>
     </a>`;
 }
@@ -187,19 +193,23 @@ function composer() {
   </section>`;
 }
 function project(p) {
-  const movie = asset(p, '.mp4'),
-    cover = asset(p, '.png');
+  const movie = movieFor(p),
+    cover = p.files.find((a) => a.ext === '.png' && a.revision === movie?.revision) ?? asset(p, '.png');
   const img = cover
     ? '<img loading="lazy" alt="" src="' + cover.url + '">'
     : movie
       ? '<video preload="metadata" muted playsinline src="' + movie.url + '#t=0.35"></video>'
       : '<div class="draft">' + i('film', 36) + '</div>';
+  const tag = movie ? 'a' : 'button';
+  const target = movie ? 'href="' + esc(editorLink(p, movie)) + '"' : 'data-do="project:' + esc(p.slug) + '"';
   return (
-    '<button class="project' +
+    '<' +
+    tag +
+    ' class="project' +
     (p.platform?.includes('9:16') ? ' portrait' : '') +
-    '" data-do="project:' +
-    esc(p.slug) +
-    '"><div class="poster">' +
+    '" ' +
+    target +
+    '><div class="poster">' +
     img +
     '<div class="veil"></div>' +
     (movie ? '<span class="play">' + i('play', 14) + '</span>' : '<span class="stage">In progress</span>') +
@@ -208,7 +218,9 @@ function project(p) {
     esc(p.topic) +
     '</strong><span>' +
     date(p.created) +
-    '</span></button>'
+    '</span></' +
+    tag +
+    '>'
   );
 }
 function empty(title, desc, ctrl = '') {
@@ -326,15 +338,10 @@ function modal(title, html, wide = false) {
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
-function detail(p) {
-  const movie = asset(p, '.mp4');
+function detail(p, movie) {
   modal(
-    'Project details',
-    '<div class="details">' +
-      (movie
-        ? '<video controls playsinline preload="metadata" src="' + movie.url + '#t=0.05"></video>'
-        : '') +
-      '<div><small>' +
+    movie ? 'Project files' : 'Project details',
+    '<div class="details"><div><small>' +
       esc(p.stage.replaceAll('-', ' ')) +
       '</small><h2>' +
       esc(p.topic) +
@@ -356,11 +363,20 @@ function detail(p) {
             (f.bytes >= 1048576
               ? (f.bytes / 1048576).toFixed(1) + ' MB'
               : Math.ceil(f.bytes / 1024) + ' KB') +
-            '</b></a>',
+            '</b></a>' +
+            (f.key && location.hash !== editorLink(p, f)
+              ? '<a class="file" href="' +
+                esc(editorLink(p, f)) +
+                '">' +
+                i('edit', 16) +
+                'Open in editor · ' +
+                esc(f.name) +
+                '</a>'
+              : ''),
         )
         .join('') +
       '<div class="controls">' +
-      (p.folder && movie ? button('Show in folder', 'folder:' + p.slug, 'folder') : '') +
+      (movie?.folder ? button('Show in folder', 'folder:' + p.slug, 'folder') : '') +
       button(
         p.stage === 'exported' ? 'Copy version prompt' : 'Copy resume prompt',
         'prompt:' + p.slug,
@@ -368,7 +384,6 @@ function detail(p) {
         'accent',
       ) +
       '</div></div></div>',
-    !!movie,
   );
 }
 function input(label, key, value = '', type = 'text', attrs = '') {
@@ -933,7 +948,10 @@ async function load() {
   }
   render();
 }
+let unmountEditor;
 function render() {
+  unmountEditor?.();
+  unmountEditor = null;
   page = route();
   document.title = pages[page] + ' · AI Video Generator';
   if (data.setupRequired) {
@@ -948,6 +966,30 @@ function render() {
   document.body.classList.remove('setup');
   document.body.dataset.page = page;
   frame();
+  if (page === 'editor') {
+    const [, slug, key] = location.hash.split('/');
+    const project = data.projects.find((p) => p.slug === slug);
+    const movie = project?.files.find((a) => a.key && a.key === key);
+    if (!movie) {
+      $('main').innerHTML = empty(
+        'Export unavailable',
+        'Choose an available video from this studio.',
+        button('Project history', 'go:history', 'folder'),
+      );
+      return;
+    }
+    unmountEditor = mountEditor($('main'), {
+      project,
+      movie,
+      root: data.root,
+      api,
+      esc,
+      copy,
+      toast,
+      files: () => detail(project, movie),
+    });
+    return;
+  }
   $('main').innerHTML = {
     overview,
     history,
@@ -1097,11 +1139,18 @@ async function act(action) {
       return;
     }
     case 'folder':
-    case 'reveal':
-      await api({ action: 'reveal', folder: p?.folder });
+    case 'reveal': {
+      const cut = p?.files.find((file) => file.key && editorLink(p, file) === location.hash);
+      await api({ action: 'reveal', folder: cut?.folder ?? p?.folder });
       return;
-    case 'project':
-      return detail(p);
+    }
+    case 'project': {
+      const movie = movieFor(p);
+      if (!movie) return detail(p);
+      dialog.close();
+      location.hash = editorLink(p, movie);
+      return;
+    }
     case 'prompt':
       return copy(
         '$create-video ' + (p.stage === 'exported' ? 'Make a new version of ' : 'Resume ') + p.slug,
@@ -1362,6 +1411,23 @@ document.addEventListener('keydown', (e) => {
     search();
   }
 });
+// Older browsers send backdrop clicks to the dialog, just like clicks on its padding.
+if (!('closedBy' in dialog)) {
+  const outside = (e) => {
+    const { left, top, right, bottom } = dialog.getBoundingClientRect();
+    return (
+      e.target === dialog && (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom)
+    );
+  };
+  let backdrop;
+  dialog.addEventListener('pointerdown', (e) => {
+    backdrop = outside(e);
+  });
+  dialog.addEventListener('click', (e) => {
+    if (backdrop && outside(e)) dialog.close();
+    backdrop = false;
+  });
+}
 dialog.addEventListener('close', () => {
   if (!dialog.open) {
     document.body.appendChild($('#toast'));

@@ -1210,15 +1210,6 @@ body:has(dialog[open]) {
   gap: 25px;
   grid-template-columns: 1fr;
 }
-.details:has(video) {
-  grid-template-columns: minmax(160px, 40%) minmax(0, 1fr);
-}
-.details video {
-  width: 100%;
-  max-height: 66vh;
-  border-radius: 12px;
-  background: #090a0b;
-}
 .details h2 {
   margin-top: 8px;
   font-size: clamp(21px, 2vw, 25px);
@@ -1417,15 +1408,11 @@ body.setup main {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
-  .fields,
-  .details:has(video) {
+  .fields {
     grid-template-columns: minmax(0, 1fr);
   }
   .fields > div:empty {
     display: none;
-  }
-  .details video {
-    max-height: 45dvh;
   }
   dialog {
     padding: 20px;

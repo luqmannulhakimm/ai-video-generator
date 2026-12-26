@@ -1,6 +1,6 @@
 ---
 name: create-video
-description: "AI Video Generator for Codex. Create or resume videos, train reusable video styles from reference clips, find topics, narrate with ElevenLabs or online voices and export MP4s with subtitles. Manage My styles and the studio in chat, CLI or an optional localhost dashboard. Update with $create-video update."
+description: "AI Video Generator for Codex. Create, resume or edit videos from timecoded notes and attachments, train reusable video styles from reference clips, find topics, narrate with ElevenLabs or online voices and export MP4s with subtitles. Manage My styles and the studio in chat, CLI or an optional localhost dashboard. Update with $create-video update."
 ---
 
 # AI Video Generator
@@ -19,6 +19,10 @@ Handle **$create-video update** or **Update skill** before studio setup. Run `st
 For all other studio requests start with `studio check`. Use the returned `dataDirectory` for private files. In the examples, `.create-video/` refers to that directory. Keep existing studio paths in place.
 
 Follow [Setup](references/setup.md) for first use or missing folders. Obtain the root once and preserve the original request. For direct video prompts, resume, topic discovery, specific edits or status checks go straight to the task in chat. Skip dashboard startup and the home picker. Respect planning, script only, storyboard only and skill-edit scopes. Never start paid generation for these.
+
+## Edit an exported video
+
+For a copied editor prompt containing `studio edits ID`, use its explicit studio folder for `studio check` and every following command. Run `studio edits ID` there and follow [Edit a marked export](references/production.md#edit-a-marked-export) directly. Inspect each marked frame to identify the visual target. The user has already chosen the video and marked the changes. Skip the home menu, topic questions and dashboard. This request calls for an edited version, even when the original project's status is exported.
 
 ## Chat and optional dashboard
 
