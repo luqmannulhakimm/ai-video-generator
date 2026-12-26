@@ -82,7 +82,7 @@ function renderBoard(brief, script, scenes, profile) {
     check(Number.isSafeInteger(scene?.ms) && scene.ms > 0, `${label} requires positive ms.`);
     const vo = scene.vo === '' ? '' : field(scene.vo, `${label} VO`);
     const visual = field(scene.visual, `${label} visual`);
-    const camera = field(scene.camera, `${label} kamera`);
+    const camera = field(scene.camera, `${label} camera`);
     words.push(vo);
     const from = elapsed;
     elapsed += scene.ms;
@@ -95,20 +95,29 @@ function renderBoard(brief, script, scenes, profile) {
     `Total scene duration ${elapsed / 1000}s. Target ${brief.seconds}s.`,
   );
   check(clean(words.join(' ')) === clean(script), 'Narration must match the approved script in order.');
-  const malay = /^(bm|ms|malay|bahasa melayu)/i.test(brief.language);
   return [
     `# ${brief.topic}`,
     '',
-    `${brief.seconds} ${malay ? 'saat' : 'seconds'} · ${brief.platform} · ${brief.language} · ${brief.voice.name}`,
+    `${brief.seconds} seconds · ${brief.platform} · ${brief.language} · ${brief.voice.name}`,
     '',
     ...(profile ? [profile.name + ' [' + profile.ref + '] · ' + describeRules(profile.rules), ''] : []),
-    malay
-      ? '| Babak | Saat | Suara latar | Visual dan aksi | Kamera |'
-      : '| Scene | Seconds | Narration | Visuals and action | Camera |',
+    '| Scene | Seconds | Narration | Visuals and action | Camera |',
     '| --- | --- | --- | --- | --- |',
     ...rows,
     '',
   ].join('\n');
+}
+
+// An approved board may have localized column headings from a previous release.
+// Check the saved hashes first. Every scene and its timing must still match.
+function matchesBoard(content, expected, approved) {
+  if (content === expected) return true;
+  if (!approved) return false;
+  const normalize = (board) =>
+    board
+      .replace(/^(\d+) \p{L}+ · /mu, '$1 seconds · ')
+      .replace(/^\|[^\n]+\|\n(?=\| --- \|)/m, '');
+  return normalize(content) === normalize(expected);
 }
 
 export function story(w, store, slug, action = 'status', revision) {
@@ -176,7 +185,11 @@ export function story(w, store, slug, action = 'status', revision) {
     !content ||
     !w.has(scenes) ||
     state.generated !== hash(content) ||
-    content !== renderBoard(brief, script, w.json(scenes), config.styleProfile)
+    !matchesBoard(
+      content,
+      renderBoard(brief, script, w.json(scenes), config.styleProfile),
+      state.board === hash(scriptId, content),
+    )
   )
     return stop('build-board', 'Build and review the current storyboard first.');
   if (config.styleProfile) result.styleGuide = directions(config, brief.seconds, w.json(scenes));

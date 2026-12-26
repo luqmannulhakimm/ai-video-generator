@@ -6,22 +6,22 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { workspace, dbFile } from '../.agents/skills/buat-video/scripts/workspace.mjs';
-import { openStore } from '../.agents/skills/buat-video/scripts/store.mjs';
-import { training } from '../.agents/skills/buat-video/scripts/training.mjs';
+import { workspace } from '../.agents/skills/create-video/scripts/workspace.mjs';
+import { openStore } from '../.agents/skills/create-video/scripts/store.mjs';
+import { training } from '../.agents/skills/create-video/scripts/training.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
-const dir = join(repo, '.agents/skills/buat-video/scripts');
+const dir = join(repo, '.agents/skills/create-video/scripts');
 const media = process.env.STUDIO_MEDIA_TESTS === '1';
 const python =
-  process.env.BUAT_VIDEO_PYTHON ||
-  join(repo, '.buat-video/runtime', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  process.env.CREATE_VIDEO_PYTHON ||
+  join(repo, '.create-video/runtime', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const voice = { name: 'Local test', voice_id: 'local_fixture' };
-const topic = 'Kenapa botol berpeluh?';
+const topic = 'Why does the bottle sweat?';
 function fixture(t) {
   const temp = fs.mkdtempSync(join(tmpdir(), 'training test '));
   const root = join(temp, 'Studio test');
-  const env = { ...process.env, BUAT_VIDEO_PYTHON: python, ELEVENLABS_API_KEY: '', CI: '1' };
+  const env = { ...process.env, CREATE_VIDEO_PYTHON: python, ELEVENLABS_API_KEY: '', CI: '1' };
   const path = (file) => join(root, file);
   function run(args, input, fail = false) {
     const result = spawnSync(
@@ -72,21 +72,21 @@ make('-f','lavfi','-i','sine=d=2','raw.wav')`,
 }
 
 test('v2 backup, migration and headless library preserve ordinary projects and settings', (t) => {
-  const { run, start, path } = fixture(t);
+  const { run, start, path, root } = fixture(t);
   const project = start();
-  const db = new DatabaseSync(path(dbFile));
+  const db = new DatabaseSync(path(workspace(root).dbFile));
   db.exec(
     'DROP TABLE retired_styles;DROP TABLE style_jobs;DROP TABLE style_clips;DROP TABLE style_drafts;DROP TABLE style_versions;DROP TABLE video_styles;PRAGMA user_version=2',
   );
   db.close();
-  const before = fs.readdirSync(path('.buat-video/backups')).length;
+  const before = fs.readdirSync(path('.create-video/backups')).length;
   assert.equal(run('home training --cli').interface, 'chat');
   assert.equal(run('settings').gui, false);
   assert.deepEqual(run('project ' + project.slug), project.config);
   assert.deepEqual(run('styles list'), []);
-  const copies = fs.readdirSync(path('.buat-video/backups'));
+  const copies = fs.readdirSync(path('.create-video/backups'));
   assert.equal(copies.length, before + 1);
-  const backup = new DatabaseSync(path('.buat-video/backups/' + copies[0]), { readOnly: true });
+  const backup = new DatabaseSync(path('.create-video/backups/' + copies[0]), { readOnly: true });
   assert.equal(backup.prepare('PRAGMA user_version').get().user_version, 2);
   assert.equal(backup.prepare('SELECT count(*) AS n FROM projects').get().n, 1);
   backup.close();
@@ -94,7 +94,7 @@ test('v2 backup, migration and headless library preserve ordinary projects and s
 
 test('six named styles, explicit approval, overrides, rollback, archive and independent snapshots', (t) => {
   const { run, makeStyle, start } = fixture(t);
-  const x = makeStyle('Explainer BM', 2, { captions: 'middle' });
+  const x = makeStyle('Science explainer', 2, { captions: 'middle' });
   const y = makeStyle('Cinematic', 4);
   assert.equal(x.versions[0].preview.shots.length, 4);
   assert.equal(y.versions[0].preview.shots.length, 2);
@@ -111,26 +111,26 @@ test('six named styles, explicit approval, overrides, rollback, archive and inde
   assert.equal(start({ style: 'Minimal vector' }).config.styleProfile, undefined);
   assert.equal(start({ styleRef: y.ref }).styleGuide.timing.length, 2);
   assert.equal(start({ styleOverrides: { pace: 1 } }).styleGuide.timing.length, 8);
-  run('styles edit explainer-bm');
-  run('styles review explainer-bm --rules {"pace":4}');
-  const a = run('styles preview explainer-bm --storyboard', { topic });
-  assert.match(run('styles approve explainer-bm', { revision: a.revision }, true), /Confirm/);
-  run('styles review explainer-bm', { rules: { pace: 3 } });
-  assert.match(run('styles approve explainer-bm --confirmed', { revision: a.revision }, true), /changed/);
-  const b = run('styles preview explainer-bm --storyboard', { topic });
-  const updated = run('styles approve explainer-bm --confirmed', { revision: b.revision });
-  assert.equal(updated.ref, 'explainer-bm@2');
+  run('styles edit science-explainer');
+  run('styles review science-explainer --rules {"pace":4}');
+  const a = run('styles preview science-explainer --storyboard', { topic });
+  assert.match(run('styles approve science-explainer', { revision: a.revision }, true), /Confirm/);
+  run('styles review science-explainer', { rules: { pace: 3 } });
+  assert.match(run('styles approve science-explainer --confirmed', { revision: a.revision }, true), /changed/);
+  const b = run('styles preview science-explainer --storyboard', { topic });
+  const updated = run('styles approve science-explainer --confirmed', { revision: b.revision });
+  assert.equal(updated.ref, 'science-explainer@2');
   assert.equal(updated.versions[1].rules.pace, 2);
-  assert.equal(run('styles activate explainer-bm --version 1').current, 1);
+  assert.equal(run('styles activate science-explainer --version 1').current, 1);
   assert.equal(run('settings').styleRef, x.ref);
-  run('styles archive explainer-bm');
+  run('styles archive science-explainer');
   assert.equal(run('settings').styleRef, null);
   assert.match(run('start', { topic, seconds: 8, styleRef: x.ref }, true), /unavailable/);
-  run('styles restore explainer-bm');
+  run('styles restore science-explainer');
   assert.equal(start({ styleRef: x.ref }).config.styleProfile.rules.pace, 2);
-  run('styles delete explainer-bm', null, true);
-  run('styles delete explainer-bm --confirmed');
-  assert.equal(run('styles create', { name: 'Explainer BM' }).id, 'explainer-bm-2');
+  run('styles delete science-explainer', null, true);
+  run('styles delete science-explainer --confirmed');
+  assert.equal(run('styles create', { name: 'Science explainer' }).id, 'science-explainer-2');
   assert.deepEqual(run('project ' + original.slug), original.config);
 });
 
@@ -162,7 +162,7 @@ test(
     assert.match(run(['styles', 'add', 'test', '--file', original, '--end', '65'], null, true), /60 seconds/);
     fs.writeFileSync(path('bad.mp4'), 'corrupt');
     assert.match(run('styles add test --file bad.mp4', null, true), /decode/);
-    assert.equal(fs.readdirSync(path('.buat-video/styles/test/clips')).length, 2);
+    assert.equal(fs.readdirSync(path('.create-video/styles/test/clips')).length, 2);
     run(['styles', 'add', 'test', '--file', original]);
     const state = run('styles analyse test');
     const c = state.clips[0];
@@ -217,7 +217,7 @@ test(
       await training(w, db, 'cancel', 'demo');
       await assert.rejects(job, /Cancelled/);
       assert.equal((await training(w, db, 'show', 'demo')).job, null);
-      assert.equal(fs.readdirSync(path('.buat-video/styles/demo/previews')).length, 0);
+      assert.equal(fs.readdirSync(path('.create-video/styles/demo/previews')).length, 0);
       assert.equal(run('styles preview demo --storyboard', { topic }).draft.preview.shots.length, 8);
     } finally {
       db.close();
@@ -239,11 +239,11 @@ test('styled storyboard, subtitles, camera, QA, export import and revision impac
   const c = makeStyle('New', 2, { hook: 'Lead with the result' });
   const { slug, folder } = start({ seconds: 2, styleRef: a.ref });
   fs.writeFileSync(path(folder + '/brief.md'), 'Test direction');
-  fs.writeFileSync(path(folder + '/script.md'), 'Satu dua. Tiga empat.');
+  fs.writeFileSync(path(folder + '/script.md'), 'One two. Three four.');
   fs.writeFileSync(
     path(folder + '/scenes.json'),
     JSON.stringify(
-      ['Satu dua.', 'Tiga empat.'].map((vo) => ({ ms: 1000, vo, camera: 'Fixed', visual: 'Bola' })),
+      ['One two.', 'Three four.'].map((vo) => ({ ms: 1000, vo, camera: 'Fixed', visual: 'Ball' })),
     ),
   );
   const status = () => run('status ' + slug);
@@ -326,7 +326,7 @@ test('localhost upload is bounded, origin checked and shared with the CLI', { sk
           Origin: origin,
           'Content-Type': 'application/octet-stream',
           'X-Reference': encodeURIComponent(
-            JSON.stringify({ id, revision, name: 'Biru • klip.mp4', start: 1, end: 3 }),
+            JSON.stringify({ id, revision, name: 'Blue • clip.mp4', start: 1, end: 3 }),
           ),
         },
         body,
@@ -334,7 +334,7 @@ test('localhost upload is bounded, origin checked and shared with the CLI', { sk
     assert.equal((await upload(source, 'https://unrelated.invalid')).status, 403);
     assert.equal((await upload(Buffer.from('bad'))).status, 400);
     assert.equal((await upload(source)).status, 200);
-    assert.ok(!fs.readdirSync(path('.buat-video/requests')).some((f) => f.startsWith('reference-')));
+    assert.ok(!fs.readdirSync(path('.create-video/requests')).some((f) => f.startsWith('reference-')));
     const state = run('styles show ' + id);
     assert.equal(state.clips[0].duration, 2);
     await call('analyse', id, { revision: state.revision });

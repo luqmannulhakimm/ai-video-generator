@@ -2,11 +2,11 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { home, check } from './workspace.mjs';
+import { check } from './workspace.mjs';
 
 const script = (file) => fileURLToPath(new URL(file, import.meta.url));
 const windows = process.platform === 'win32';
-const pythonPath = (w) => join(w.path(home + '/runtime'), windows ? 'Scripts/python.exe' : 'bin/python');
+const pythonPath = (w) => join(w.path(w.home + '/runtime'), windows ? 'Scripts/python.exe' : 'bin/python');
 
 function execute(program, args, input) {
   const result = spawnSync(program, args, {
@@ -29,14 +29,16 @@ export function installRuntime(w) {
       ...(windows ? ['-3'] : []),
       '-m',
       'venv',
-      w.path(home + '/runtime'),
+      w.path(w.home + '/runtime'),
     ]);
   execute(path, ['-m', 'pip', 'install', '--disable-pip-version-check', '-r', script('requirements.txt')]);
   return probe(w);
 }
 export function runtimePython(w) {
-  return process.env.BUAT_VIDEO_PYTHON ||
-    (existsSync(pythonPath(w)) ? pythonPath(w) : windows ? 'python' : 'python3');
+  return (
+    process.env.CREATE_VIDEO_PYTHON ||
+    (existsSync(pythonPath(w)) ? pythonPath(w) : windows ? 'python' : 'python3')
+  );
 }
 export function render(w, op, params = {}) {
   const python = runtimePython(w);

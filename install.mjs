@@ -1,29 +1,33 @@
 import { parseArgs } from 'node:util';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { installPackage, readPackage } from './.agents/skills/buat-video/scripts/package.mjs';
-import { sourceRevision } from './.agents/skills/buat-video/scripts/update.mjs';
-import { workspace } from './.agents/skills/buat-video/scripts/workspace.mjs';
+import { installPackage, previousSkill, readPackage } from './.agents/skills/create-video/scripts/package.mjs';
+import { sourceRevision } from './.agents/skills/create-video/scripts/update.mjs';
 
 const { values } = parseArgs({
   options: { dest: { type: 'string' }, root: { type: 'string' }, update: { type: 'boolean' } },
 });
-const source = fileURLToPath(new URL('./.agents/skills/buat-video/', import.meta.url));
+const source = fileURLToPath(new URL('./.agents/skills/create-video/', import.meta.url));
 const skills = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'skills');
-const current = join(skills, 'create-video');
-const legacy = join(skills, 'buat-video');
-const dest = resolve(values.dest || (!existsSync(current) && existsSync(legacy) ? legacy : current));
+const dest = resolve(values.dest || join(skills, 'create-video'));
+
+function previousInstall() {
+  if (values.dest || existsSync(dest) || !existsSync(skills)) return dest;
+  const matches = readdirSync(skills, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && /^[a-z]+-video$/.test(entry.name))
+    .filter((entry) => previousSkill(join(skills, entry.name)) === entry.name);
+  if (matches.length > 1) throw Error('Multiple older copies found. Choose one with --dest.');
+  return matches.length ? join(skills, matches[0].name) : dest;
+}
 
 function install() {
   const [major, minor] = process.versions.node.split('.').map(Number);
   if (major < 22 || (major === 22 && minor < 13)) throw Error('Use Node.js 22.13+.');
   if (resolve(source) === dest) throw Error('The skill is already available in this clone.');
-  const existing = values.update && existsSync(dest) ? workspace(dest).read('SKILL.md') : '';
-  const standalone = !/^---\r?\nname: buat-video\r?\n/.test(existing);
-  const backup = installPackage(readPackage(source, { standalone }), dest, sourceRevision(), values.update);
+  const backup = installPackage(readPackage(source), dest, sourceRevision(), values.update, previousInstall());
   console.log('Installed skill in ' + dest);
   if (backup) console.log('Previous version backed up in ' + backup);
   if (values.root) {

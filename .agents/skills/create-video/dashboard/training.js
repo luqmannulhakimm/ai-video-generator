@@ -196,7 +196,7 @@ export function createTraining({
     modal(
       'New style',
       `<form class="training" data-training-form="create">
-      ${input('Style name', 'name', '', 'text', 'maxlength="64" placeholder="Explainer BM" required')}
+      ${input('Style name', 'name', '', 'text', 'maxlength="64" placeholder="Science explainer" required')}
       ${input('What should this style capture?', 'description', '', 'text', 'maxlength="280" placeholder="Gentle zooms and clear labels"')}
       ${select('Preview platform', 'format', data.settings.platform, [...new Set([data.settings.platform, ...platforms])])}
       <div class="controls">${submitBtn('Create style', 'plus')}</div></form>`,
@@ -448,10 +448,7 @@ export function createTraining({
   function previewPage() {
     const d = style.draft,
       p = d.preview;
-    const lang = data.settings.language;
-    const example = /^(bm|ms|malay|bahasa)/i.test(lang)
-      ? 'Kenapa botol berpeluh?'
-      : 'Why does the bottle sweat?';
+    const example = 'Why does the bottle sweat?';
     return `<section class="card"><h2>Try a new topic</h2>
       <p>Test timing, movement, accent and captions with silent sample graphics. Story, lighting and transitions guide final scene creation.</p>
       <form data-training-form="preview">

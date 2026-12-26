@@ -5,10 +5,8 @@ import { basename, extname } from 'node:path';
 import {
   check,
   checksum,
-  dbFile,
   field,
   fileTitle,
-  home,
   isSlug,
   now,
   slugify,
@@ -18,7 +16,7 @@ import {
 
 export const defaults = {
   gui: false,
-  language: 'BM Malaysia',
+  language: 'English',
   platform: 'TikTok 9:16',
   duration: 'best',
   mode: 'ask',
@@ -95,8 +93,8 @@ export function validate(config, w, requireAssets = true) {
   for (const k of ['watermark', 'font'])
     if (config[k]) {
       check(
-        config[k].startsWith(home + '/brand/') && (!requireAssets || w.has(config[k])),
-        'Place asset ' + k + ' in .buat-video/brand first.',
+        config[k].startsWith(w.home + '/brand/') && (!requireAssets || w.has(config[k])),
+        'Place asset ' + k + ' in ' + w.home + '/brand first.',
       );
     }
   return config;
@@ -109,8 +107,8 @@ export async function openStore(w) {
   } catch {
     throw Error('SQLite missing. Use Node.js 22.13+ with node:sqlite.');
   }
-  for (const suffix of ['-wal', '-shm', '-journal']) w.path(dbFile + suffix);
-  const db = new sqlite.DatabaseSync(w.path(dbFile));
+  for (const suffix of ['-wal', '-shm', '-journal']) w.path(w.dbFile + suffix);
+  const db = new sqlite.DatabaseSync(w.path(w.dbFile));
   const get = (q, ...v) => db.prepare(q).get(...v);
   const all = (q, ...v) => db.prepare(q).all(...v);
   const run = (q, ...v) => db.prepare(q).run(...v);
@@ -148,7 +146,7 @@ export async function openStore(w) {
     );
   if (version < 3) {
     if (version === 2) {
-      w.mkdir(home + '/backups');
+      w.mkdir(w.home + '/backups');
       backup();
     }
     transaction(() => {
@@ -214,7 +212,7 @@ export async function openStore(w) {
     const old = get('SELECT * FROM characters WHERE id=?', id);
     check(!old || input.id, 'Character already exists. Edit the existing profile to add a version.');
     const next = (old?.current ?? 0) + 1,
-      dir = home + '/characters/' + id + '/v' + next;
+      dir = w.home + '/characters/' + id + '/v' + next;
     const before = old ? character(id) : {};
     const item = { ...before, id, name, version: next, dir };
     for (const k of ['appearance', 'outfit', 'personality', 'movement', 'palette', 'notes']) {
@@ -335,7 +333,7 @@ export async function openStore(w) {
       if (w.has(file)) {
         const data = w.json(file);
         check(
-          data.format === 'buat-video/v1' && Array.isArray(data.voices),
+          /^[a-z]+-video\/v1$/.test(data.format) && Array.isArray(data.voices),
           'Check the legacy voice catalog.',
         );
         data.voices.forEach((v) => recordVoice(v));
@@ -374,7 +372,7 @@ export async function openStore(w) {
     return added;
   }
   function backup() {
-    const file = home + '/backups/studio-' + randomUUID() + '.sqlite';
+    const file = w.home + '/backups/studio-' + randomUUID() + '.sqlite';
     run('VACUUM INTO ?', w.path(file));
     return file;
   }

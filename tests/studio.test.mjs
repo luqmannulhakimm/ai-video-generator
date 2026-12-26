@@ -5,26 +5,27 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { hasDesktop } from '../.agents/skills/buat-video/scripts/gui.mjs';
-import { onlineVoices, readTranscript } from '../.agents/skills/buat-video/scripts/online.mjs';
+import { hash } from '../.agents/skills/create-video/scripts/workspace.mjs';
+import { hasDesktop } from '../.agents/skills/create-video/scripts/gui.mjs';
+import { onlineVoices, readTranscript } from '../.agents/skills/create-video/scripts/online.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
-const pkg = path.join(repo, '.agents/skills/buat-video');
+const pkg = path.join(repo, '.agents/skills/create-video');
 const script = path.join(pkg, 'scripts/studio.mjs');
 const fixture = { name: 'Sample - Test', voice_id: 'offline_fixture' };
 const scenes = [
-  { ms: 1000, vo: 'Satu.', camera: 'Atas', visual: 'Bola naik' },
-  { ms: 1000, vo: 'Dua!', camera: 'Sisi', visual: 'Bola turun' },
+  { ms: 1000, vo: 'One.', camera: 'Overhead', visual: 'Ball rises' },
+  { ms: 1000, vo: 'Two!', camera: 'Side', visual: 'Ball falls' },
 ];
 const python =
-  process.env.BUAT_VIDEO_PYTHON ||
-  path.join(repo, '.buat-video/runtime', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  process.env.CREATE_VIDEO_PYTHON ||
+  path.join(repo, '.create-video/runtime', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const full = process.env.STUDIO_MEDIA_TESTS === '1';
 
 function harness(t) {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'buat-video-'));
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'create-video-'));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
-  const root = path.join(temp, 'Studio ujian');
+  const root = path.join(temp, 'Test studio');
   function call(command, body, fail = false, override = script) {
     const result = spawnSync(
       process.execPath,
@@ -33,7 +34,7 @@ function harness(t) {
         encoding: 'utf8',
         cwd: temp,
         input: body ? JSON.stringify(body) : '',
-        env: { ...process.env, ELEVENLABS_API_KEY: '', BUAT_VIDEO_PYTHON: python },
+        env: { ...process.env, ELEVENLABS_API_KEY: '', CREATE_VIDEO_PYTHON: python },
       },
     );
     if (fail) {
@@ -47,9 +48,9 @@ function harness(t) {
   const write = (file, data) =>
     fs.writeFileSync(join(file), typeof data === 'string' ? data : JSON.stringify(data));
   function start(mode = 'approval', other = {}) {
-    const { slug, folder } = call('start', { topic: 'Ujian gerakan?', mode, seconds: 2, ...other });
-    write(folder + '/brief.md', 'Animasi ujian tempatan.');
-    write(folder + '/script.md', 'Satu. Dua!');
+    const { slug, folder } = call('start', { topic: 'Motion test?', mode, seconds: 2, ...other });
+    write(folder + '/brief.md', 'Local animation test.');
+    write(folder + '/script.md', 'One. Two!');
     write(folder + '/scenes.json', scenes);
     return { slug, folder };
   }
@@ -68,7 +69,7 @@ function harness(t) {
 
 test('fresh install, explicit root, repair, settings and memory across separate processes', (t) => {
   const { temp, root, call, join } = harness(t);
-  const dest = path.join(temp, 'installed', 'buat-video');
+  const dest = path.join(temp, 'installed', 'create-video');
   execFileSync(process.execPath, [path.join(repo, 'install.mjs'), '--dest', dest], { cwd: temp });
   const entry = path.join(dest, 'scripts', 'studio.mjs');
   const menu = call('menu', null, false, entry);
@@ -83,19 +84,20 @@ test('fresh install, explicit root, repair, settings and memory across separate 
   assert.deepEqual(initial.missingFolders, []);
   assert.equal(initial.settings.gui, false);
   assert.equal(call('home', null, false, entry).interface, 'chat');
-  assert.equal(call('check', null, false, entry).narrator.name, 'Osman (Oropus)');
+  assert.equal(initial.settings.language, 'English');
+  assert.equal(call('check', null, false, entry).narrator.name, 'Aria (Oropus)');
   assert.equal(initial.selected, null);
   assert.equal(call('menu mode').choices.length, 2);
-  assert.ok(fs.existsSync(join('.buat-video/studio.sqlite')));
-  call('settings', { voice: fixture, mode: 'persistence', output: 'hasil akhir' });
-  const id = call('preferences save', { text: 'Ringkas.' }).id;
-  const idea = call('ideas save', { topic: 'Sains', angle: 'Hujan', source: 'https://example.org/' }).id;
+  assert.ok(fs.existsSync(join('.create-video/studio.sqlite')));
+  call('settings', { voice: fixture, mode: 'persistence', output: 'final output' });
+  const id = call('preferences save', { text: 'Brief.' }).id;
+  const idea = call('ideas save', { topic: 'Science', angle: 'Rain', source: 'https://example.org/' }).id;
   fs.rmdirSync(join('output'));
   assert.ok(call('check').missingFolders.includes('output'));
   assert.equal(call('setup').selected.voice_id, fixture.voice_id);
-  assert.equal(call('preferences')[0].text, 'Ringkas.');
-  call('preferences save ' + id, { text: 'Santai.' });
-  assert.equal(call('preferences')[0].text, 'Santai.');
+  assert.equal(call('preferences')[0].text, 'Brief.');
+  call('preferences save ' + id, { text: 'Casual.' });
+  assert.equal(call('preferences')[0].text, 'Casual.');
   call('preferences forget ' + id);
   assert.equal(call('preferences').length, 0);
   assert.equal(call('ideas')[0].id, idea);
@@ -114,12 +116,52 @@ test('fresh install, explicit root, repair, settings and memory across separate 
   }
 });
 
+test('an earlier studio keeps its settings, assets, training drafts and private directory', (t) => {
+  const { call, join, write } = harness(t);
+  const initial = call('setup', { language: 'Malay (Malaysia)', voice: fixture });
+  assert.equal(initial.dataDirectory, '.create-video');
+  call('styles create', { name: 'Existing style' });
+  fs.renameSync(join(initial.dataDirectory), join('.previous-video'));
+  const asset = '.previous-video/brand/logo.png';
+  write(asset, 'test asset');
+  call('settings', { watermark: asset });
+  const summary = JSON.parse(execFileSync(process.execPath, [script, 'check'], { cwd: join('studio/src') }));
+  assert.equal(summary.dataDirectory, '.previous-video');
+  assert.equal(summary.settings.language, 'Malay (Malaysia)');
+  assert.equal(summary.settings.watermark, asset);
+  assert.equal(call('styles list')[0].name, 'Existing style');
+  assert.match(call('export-memory').file, /^\.previous-video\/backups\//);
+  assert.deepEqual(call('setup').missingFolders, []);
+  assert.equal(fs.existsSync(join('.create-video')), false);
+});
+
+test('older storyboard labels preserve approval only while all scenes still match', (t) => {
+  const { call, approve, join, write } = harness(t);
+  call('setup', { language: 'Malay (Malaysia)', voice: fixture });
+  const { slug, folder } = approve();
+  const file = folder + '/storyboard.md';
+  const english = fs.readFileSync(join(file), 'utf8');
+  assert.match(english, /\| Scene \| Seconds \| Narration \| Visuals and action \| Camera \|/);
+  const archived = english.replace('2 seconds ·', '2 sec ·').replace('Scene | Seconds', 'Shot | Time');
+  const reviews = JSON.parse(fs.readFileSync(join(folder + '/reviews.json'), 'utf8'));
+  reviews.generated = hash(archived);
+  reviews.board = hash(reviews.script, archived);
+  write(file, archived);
+  write(folder + '/reviews.json', reviews);
+  fs.renameSync(join('.create-video/studio.sqlite'), join('.create-video/previous.sqlite'));
+  call('setup');
+  assert.equal(call('status ' + slug).stage, 'ready-to-produce');
+  assert.equal(fs.readFileSync(join(file), 'utf8'), archived);
+  write(folder + '/scenes.json', [scenes[0], { ...scenes[1], visual: 'The ball stops' }]);
+  assert.equal(call('status ' + slug).stage, 'build-board');
+});
+
 const timed =
-  '1\r\n00:00:00,100 --> 00:00:00,750\r\nSatu.\r\n\r\n2\r\n00:00:01,050 --> 00:00:01,900\r\nDua!\r\n';
+  '1\r\n00:00:00,100 --> 00:00:00,750\r\nOne.\r\n\r\n2\r\n00:00:01,050 --> 00:00:01,900\r\nTwo!\r\n';
 
 test('browser options follow the approved language and preserve ElevenLabs settings', (t) => {
   const { call, start, approve } = harness(t);
-  call('setup');
+  call('setup', { language: 'Malay (Malaysia)' });
   assert.deepEqual(
     onlineVoices('ms-MY').map((v) => v.speaker),
     ['Osman', 'Yasmin'],
@@ -166,10 +208,10 @@ test('online import checks transcript, cue order and approved revision before ac
   call('setup');
   const { slug, folder } = approve();
   const plan = call('online-plan ' + slug);
-  assert.equal(plan.script, 'Satu. Dua!');
-  assert.equal(readTranscript('\uFEFF' + timed, 'Satu.\nDua!').cues[1].start, 1050);
+  assert.equal(plan.script, 'One. Two!');
+  assert.equal(readTranscript('\uFEFF' + timed, 'One.\nTwo!').cues[1].start, 1050);
   for (const data of [
-    timed.replace('Dua!', 'Tiga!'),
+    timed.replace('Two!', 'Three!'),
     timed.replace('01,050', '00,500'),
     timed.replace('01,900', '01,000'),
     'invalid',
@@ -228,7 +270,7 @@ test('chat menus, GUI preference and one-time CLI overrides stay separate from p
   const { slug } = start();
   const before = call('project ' + slug);
   assert.ok(!Object.hasOwn(before, 'gui'));
-  assert.ok(!fs.readdirSync(join('.buat-video')).some((name) => name.startsWith('dashboard-')));
+  assert.ok(!fs.readdirSync(join('.create-video')).some((name) => name.startsWith('dashboard-')));
   call('settings gui off');
   assert.deepEqual(call('project ' + slug), before);
   assert.deepEqual(call('settings'), chat.settings);
@@ -247,17 +289,17 @@ test('headless environments do not qualify for automatic startup', () => {
 test('character snapshots and per-video choices stay separate from studio defaults', (t) => {
   const { call, start, write } = harness(t);
   call('setup', { voice: fixture });
-  write('.buat-video/brand/standin.svg', '<svg/>');
+  write('.create-video/brand/standin.svg', '<svg/>');
   const p = call('characters save', {
     name: 'Mira',
-    appearance: 'Topi biru',
-    references: ['.buat-video/brand/standin.svg'],
+    appearance: 'Blue hat',
+    references: ['.create-video/brand/standin.svg'],
     makeDefault: true,
   });
   const { slug } = start('approval', { voice: { name: 'Other', voice_id: 'other' } });
-  call('characters save', { id: p.id, name: p.name, appearance: 'Topi merah' });
+  call('characters save', { id: p.id, name: p.name, appearance: 'Red hat' });
   assert.equal(call('characters ' + p.id).version, 2);
-  assert.equal(call('project ' + slug).actor.appearance, 'Topi biru');
+  assert.equal(call('project ' + slug).actor.appearance, 'Blue hat');
   assert.equal(call('project ' + slug).voice.name, 'Other');
   assert.equal(call('settings').voice.name, fixture.name);
   assert.equal(call('characters ' + p.id + ' 1').version, 1);
@@ -271,7 +313,7 @@ test('manual review rejects stale versions, bypass attempts and edits to generat
   const rev = status().revision;
   call('auto-script ' + slug + ' ' + rev, null, true);
   call('voice-begin ' + slug, null, true);
-  write(folder + '/brief.md', 'Pindaan');
+  write(folder + '/brief.md', 'Revision');
   call('approve-script ' + slug + ' ' + rev, null, true);
   call('approve-script ' + slug + ' ' + status().revision);
   write(folder + '/scenes.json', [{ ...scenes[0], ms: 2000 }]);
@@ -279,15 +321,15 @@ test('manual review rejects stale versions, bypass attempts and edits to generat
   write(folder + '/scenes.json', scenes);
   const first = call('board ' + slug);
   call('voice-begin ' + slug, null, true);
-  write(folder + '/scenes.json', [scenes[0], { ...scenes[1], camera: 'Kiri' }]);
+  write(folder + '/scenes.json', [scenes[0], { ...scenes[1], camera: 'Left' }]);
   assert.equal(status().stage, 'build-board');
   const second = call('board ' + slug);
   call('approve-board ' + slug + ' ' + first.revision, null, true);
   call('approve-board ' + slug + ' ' + second.revision);
   assert.equal(status().boardDecision, 'human');
-  write(folder + '/storyboard.md', 'Edit manual');
+  write(folder + '/storyboard.md', 'Manual edit');
   call('board ' + slug, null, true);
-  write(folder + '/script.md', 'Pindaan.');
+  write(folder + '/script.md', 'Revision.');
   assert.equal(status().stage, 'review-script');
 });
 
@@ -341,7 +383,7 @@ def draw(shot,t,u,w,h):
  im=Image.new("RGB",(w,h),(25,90,110))
  d=ImageDraw.Draw(im)
  x=int(40+220*u)
- y=int(80+205*(u if shot["camera"]=="Atas" else 1-u)**2)
+ y=int(80+205*(u if shot["camera"]=="Overhead" else 1-u)**2)
  d.ellipse((x-20,y-20,x+20,y+20),fill="gold")
  return im
 for n in (1,2):animate(sys.argv[2],n,draw)`,
@@ -358,19 +400,19 @@ for n in (1,2):animate(sys.argv[2],n,draw)`,
     scene(2);
     assert.equal(state().stage, 'ready-to-render');
     if (mode === 'persistence') {
-      write(folder + '/scenes.json', [scenes[0], { ...scenes[1], camera: 'Dekat' }]);
+      write(folder + '/scenes.json', [scenes[0], { ...scenes[1], camera: 'Close-up' }]);
       const next = call('board ' + slug);
       call('auto-board ' + slug + ' ' + next.revision);
       assert.equal(state().stage, 'prepare-media');
       assert.equal(call('prepare ' + slug).reused, true);
-      assert.equal(JSON.parse(fs.readFileSync(join(prep.plan), 'utf8')).shots[1].camera, 'Dekat');
+      assert.equal(JSON.parse(fs.readFileSync(join(prep.plan), 'utf8')).shots[1].camera, 'Close-up');
       assert.deepEqual(
         state().todo.map((x) => x.scene),
         [2],
       );
       scene(2);
     }
-    write(folder + '/caption.md', 'Kapsyen ujian');
+    write(folder + '/caption.md', 'Test caption');
     const preview = call('render ' + slug);
     assert.equal(preview.qa.frames, 24);
     assert.ok(fs.existsSync(preview.qa.review));
@@ -381,10 +423,10 @@ for n in (1,2):animate(sys.argv[2],n,draw)`,
     assert.equal(state().stage, 'exported');
     assert.equal(call('publish ' + slug + ' ' + preview.reviewId).stage, 'exported');
     assert.equal(call('verify-output ' + slug).verified, 5);
-    assert.equal(result.folder, 'output/Ujian gerakan' + (mode === 'approval' ? '' : ' (v2)'));
+    assert.equal(result.folder, 'output/Motion test' + (mode === 'approval' ? '' : ' (v2)'));
   }
-  assert.deepEqual(fs.readdirSync(join('output')).sort(), ['Ujian gerakan', 'Ujian gerakan (v2)']);
-  const { slug } = approve('approval');
+  assert.deepEqual(fs.readdirSync(join('output')).sort(), ['Motion test', 'Motion test (v2)']);
+  const { slug } = approve('approval', { language: 'Malay (Malaysia)' });
   const before = call('project ' + slug);
   const plan = call('online-plan ' + slug + ' Yasmin');
   assert.equal(plan.changeOfVoice, true);
@@ -408,15 +450,17 @@ for n in (1,2):animate(sys.argv[2],n,draw)`,
         slug +
         ' ' +
         n +
-        ' --file studio/public/videos/ujian-gerakan/production/source-' +
+        ' --file studio/public/videos/motion-test/production/source-' +
         n +
         '.mp4',
     );
   const preview = call('render ' + slug);
   const output = call('publish ' + slug + ' ' + preview.reviewId);
   assert.equal(output.actualVoice, plan.voice.name);
+  for (const suffix of ['Cover.png', 'Caption.md', 'Transcript.txt'])
+    assert.ok(output.files.some((file) => file.endsWith(' - ' + suffix)));
   assert.equal(
-    fs.readFileSync(join(output.files.find((f) => f.endsWith('Transkrip.txt'))), 'utf8').trim(),
+    fs.readFileSync(join(output.files.find((f) => f.endsWith('Transcript.txt'))), 'utf8').trim(),
     plan.script,
   );
   assert.equal(call('verify-output ' + slug).verified, 6);
@@ -432,14 +476,14 @@ test('v1 reindex preserves approved revisions, previous catalog and actual narra
   delete old.boardBy;
   write(folder + '/reviews.json', old);
   write('studio/voices.json', {
-    format: 'buat-video/v1',
+    format: 'create-video/v1',
     voices: [fixture],
     defaultVoiceId: fixture.voice_id,
   });
-  fs.mkdirSync(join('output/Ujian gerakan'));
-  write('output/Ujian gerakan/Ujian gerakan.mp4', 'offline migration fixture');
-  write('output/Ujian gerakan/Alternate - Ujian gerakan.wav', 'audio metadata fixture');
-  fs.renameSync(join('.buat-video/studio.sqlite'), join('.buat-video/pre-import.sqlite'));
+  fs.mkdirSync(join('output/Motion test'));
+  write('output/Motion test/Motion test.mp4', 'offline migration fixture');
+  write('output/Motion test/Alternate - Motion test.wav', 'audio metadata fixture');
+  fs.renameSync(join('.create-video/studio.sqlite'), join('.create-video/pre-import.sqlite'));
   const result = call('setup');
   assert.deepEqual(result.added, [slug]);
   assert.equal(result.selected.name, fixture.name);
@@ -448,7 +492,7 @@ test('v1 reindex preserves approved revisions, previous catalog and actual narra
   assert.deepEqual(call('setup').added, []);
   assert.equal(fs.readFileSync(join(folder + '/project.json'), 'utf8'), before);
   assert.equal(call('verify-output ' + slug).verified, 2);
-  write('output/Ujian gerakan/Ujian gerakan.mp4', 'changed');
+  write('output/Motion test/Motion test.mp4', 'changed');
   assert.equal(call('status ' + slug).stage, 'repair-export');
   call('verify-output ' + slug, null, true);
 });

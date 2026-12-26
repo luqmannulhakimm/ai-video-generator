@@ -1,1 +1,1 @@
-import './.agents/skills/buat-video/scripts/dashboard.mjs';
+import './.agents/skills/create-video/scripts/dashboard.mjs';

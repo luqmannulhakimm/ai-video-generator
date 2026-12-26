@@ -6,16 +6,16 @@ import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readPackage } from '../.agents/skills/buat-video/scripts/package.mjs';
+import { readPackage } from '../.agents/skills/create-video/scripts/package.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
-const folder = '.agents/skills/buat-video';
+const folder = '.agents/skills/create-video';
 const url = 'https://github.com/luqmannulhakimm/ai-video-generator.git';
 const added = 'references/new-file.md';
 const read = (file) => fs.readFileSync(file, 'utf8');
 
 function fixture(t) {
-  const temp = fs.mkdtempSync(join(tmpdir(), 'buat-video update '));
+  const temp = fs.mkdtempSync(join(tmpdir(), 'create-video update '));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const remote = join(temp, 'upstream'),
     checkout = join(temp, 'local clone');
@@ -79,7 +79,7 @@ function fixture(t) {
   return { temp, remote, checkout, skill, studio, git, commit, initial, publish, install, invoke };
 }
 
-test('new installs expose create-video once and upgrade without reverting to the old command', (t) => {
+test('the checkout and installed package use a single create-video entry point across updates', (t) => {
   const { install, publish, invoke, skill } = fixture(t);
   const dest = install();
   const checkCommand = () => {
@@ -87,33 +87,47 @@ test('new installs expose create-video once and upgrade without reverting to the
     assert.match(read(join(dest, 'SKILL.md')), /\]\(references\/production.md\)/);
     assert.match(read(join(dest, 'agents/openai.yaml')), /\$create-video/);
     assert.equal(fs.existsSync(join(dest, 'references/SKILL.md')), false);
-    assert.doesNotMatch(read(join(dest, 'dashboard/app.js')), /\$buat-video/);
     assert.match(read(join(dest, 'dashboard/app.js')), /\$create-video update/);
     assert.equal(invoke(dest, ['update']).status, 'current');
   };
   checkCommand();
-  assert.match(read(join(skill, 'SKILL.md')), /name: buat-video/);
-  assert.match(read(join(skill, 'references/SKILL.md')), /name: create-video/);
+  assert.match(read(join(skill, 'SKILL.md')), /name: create-video/);
+  assert.equal(fs.existsSync(join(skill, 'references/SKILL.md')), false);
+  assert.equal(readPackage(dest).digest, readPackage(skill).digest);
   publish();
   assert.equal(invoke(dest, ['update']).status, 'updated');
   checkCommand();
 });
 
-test('installer upgrades a legacy folder in place and retains both command names on later updates', (t) => {
+test('installer moves an older package to create-video and preserves the original in a backup', (t) => {
   const { temp, skill, checkout, invoke, publish } = fixture(t);
   const home = join(temp, 'codex');
-  const dest = join(home, 'skills', 'buat-video');
-  fs.mkdirSync(dest, { recursive: true });
-  fs.writeFileSync(join(dest, 'SKILL.md'), '---\nname: buat-video\ndescription: Older copy\n---\n');
-  execFileSync(process.execPath, [join(checkout, 'install.mjs'), '--update'], {
+  const old = join(home, 'skills', 'previous-video');
+  const dest = join(home, 'skills', 'create-video');
+  const other = join(home, 'skills', 'other-video');
+  fs.cpSync(skill, old, { recursive: true });
+  fs.renameSync(join(old, 'SKILL.md'), join(old, 'references/SKILL.md'));
+  const description = '---\nname: previous-video\ndescription: Earlier command\n---\n';
+  fs.writeFileSync(join(old, 'SKILL.md'), description);
+  fs.writeFileSync(join(old, 'scripts/update.mjs'), 'const remote = ' + JSON.stringify(url) + ';\n');
+  fs.cpSync(old, other, { recursive: true });
+  fs.writeFileSync(join(other, 'SKILL.md'), description.replace('previous-video', 'other-video'));
+  fs.writeFileSync(join(other, 'scripts/update.mjs'), '// Different project');
+  const upgrade = spawnSync(process.execPath, [join(checkout, 'install.mjs'), '--update'], {
     env: { ...process.env, CODEX_HOME: home },
+    encoding: 'utf8',
   });
-  assert.equal(fs.existsSync(join(home, 'skills', 'create-video')), false);
+  assert.equal(upgrade.status, 0, upgrade.stderr);
+  assert.equal(fs.existsSync(old), false);
+  assert.ok(fs.existsSync(join(other, 'SKILL.md')));
+  const backups = join(home, 'create-video-backups');
+  const [id] = fs.readdirSync(backups);
+  assert.equal(read(join(backups, id, 'SKILL.md')), description);
   assert.equal(readPackage(dest).digest, readPackage(skill).digest);
   publish();
   assert.equal(invoke(dest, ['update']).status, 'updated');
-  assert.match(read(join(dest, 'SKILL.md')), /name: buat-video/);
-  assert.match(read(join(dest, 'references/SKILL.md')), /name: create-video/);
+  assert.match(read(join(dest, 'SKILL.md')), /name: create-video/);
+  assert.equal(fs.existsSync(join(dest, 'references/SKILL.md')), false);
   assert.equal(invoke(dest, ['update']).status, 'current');
 });
 
@@ -141,7 +155,7 @@ test('bundled updater checks without setup, fast-forwards only its own clone and
 test('installed update works without a source clone and preserves the studio, previous skill and other copies', (t) => {
   const { temp, checkout, studio, initial, publish, install, invoke } = fixture(t);
   const separate = install();
-  const custom = install(join(temp, 'custom folder', 'skills', 'buat-video'));
+  const custom = install(join(temp, 'custom folder', 'skills', 'custom-video'));
   fs.rmSync(checkout, { recursive: true });
   invoke(custom, ['setup', '--root', studio]);
   invoke(custom, ['settings', 'gui', 'on']);
@@ -150,7 +164,7 @@ test('installed update works without a source clone and preserves the studio, pr
   const draft = invoke(custom, ['styles', 'preview', 'demo', '--topic', 'Sample', '--storyboard']);
   invoke(custom, ['styles', 'approve', 'demo', '--revision', String(draft.revision), '--confirmed']);
   invoke(custom, ['styles', 'default', 'demo@1']);
-  const db = join(studio, '.buat-video/studio.sqlite');
+  const db = join(studio, '.create-video/studio.sqlite');
   const old = fs.readFileSync(db);
   fs.writeFileSync(join(studio, 'output', 'example.txt'), 'My file');
   const latest = publish();

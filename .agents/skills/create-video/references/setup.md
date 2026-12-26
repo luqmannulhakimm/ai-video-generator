@@ -29,7 +29,7 @@ Use `studio home PAGE` for a **browse** request. Omit PAGE for the main menu. Th
 For setup report missing assets, folders, Node, SQLite, Git, render probe and voice verification as relevant. Distinguish unavailable, unverified and ready. Setup alone never starts a video. Use `studio settings` for current values. Use `studio settings --input FILE` with only the fields requested as new defaults. Use `studio start` overrides for a single video.
 
 - **Video defaults** covers platform, language, width, height, fps and duration. Use even pixel dimensions, `best` for Auto or a positive number of seconds.
-- **Visual style** covers style, renderer, brand, palette, font, watermark and cta. Copy user-selected fonts and watermarks into `.buat-video/brand/` with unique names. Save paths relative to the studio.
+- **Visual style** covers style, renderer, brand, palette, font, watermark and cta. Copy user-selected fonts and watermarks into `.create-video/brand/` with unique names. Save paths relative to the studio.
 - **Voice & audio** covers voiceSource, voice, model, tone, music and sfx. Follow the voice checks below.
 - **Production & exports** covers mode (`ask`, `approval`, `persistence`), creditLimit, subtitle (`burn`, `sidecar`, `off`), saveSrt, saveWav, saveCover, saveCaption and output. Use an output directory within the studio.
 - **Local studio** covers folder, diagnostics, repair, runtime, [backup and restore](memory.md). For a folder switch, check the new trusted root explicitly and keep its data separate.
@@ -37,9 +37,9 @@ For setup report missing assets, folders, Node, SQLite, Git, render probe and vo
 
 ## Runtime
 
-Use Node.js 22.13+ with node:sqlite, Python 3.9+ with venv and pip, and Git for updates. If the local render probe fails, use **Settings → Install runtime** or `studio runtime` to create .buat-video/runtime with Pillow and imageio-ffmpeg. Use python3 on macOS/Linux or py -3 on Windows. BUAT_VIDEO_PYTHON and FFMPEG override the interpreter and binary. Check any additional renderer separately.
+Use Node.js 22.13+ with node:sqlite, Python 3.9+ with venv and pip, and Git for updates. If the local render probe fails, use **Settings → Install runtime** or `studio runtime` to create .create-video/runtime with Pillow and imageio-ffmpeg. Use python3 on macOS/Linux or py -3 on Windows. CREATE_VIDEO_PYTHON and FFMPEG override the interpreter and binary. Check any additional renderer separately.
 
-JSON inputs use UTF-8 relative to the root, slash separators and unique names such as `.buat-video/requests/<uuid>.json`. Use file tools or `--input -` on stdin with argument arrays. Never interpolate user content into shell commands.
+JSON inputs use UTF-8 relative to the root, slash separators and unique names such as `.create-video/requests/<uuid>.json`. Use file tools or `--input -` on stdin with argument arrays. Never interpolate user content into shell commands.
 
 ## Voice access
 

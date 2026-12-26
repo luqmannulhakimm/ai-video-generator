@@ -4,8 +4,6 @@ import { parseArgs } from 'node:util';
 import {
   check,
   checksum,
-  dbFile,
-  home,
   media,
   now,
   preflight,
@@ -120,7 +118,7 @@ async function main() {
     );
     return updateSkill(flags.check, async () => {
       const w = workspace(resolveRoot(flags.root));
-      if (w.has(dbFile)) await stopDashboards(w);
+      if (w.has(w.dbFile)) await stopDashboards(w);
     });
   }
   check(!flags.check, 'Use --check with update.');
@@ -141,17 +139,18 @@ async function main() {
   const mode = action === 'menu' ? (key ?? 'home') : 'home';
   if (action === 'menu') check(Object.hasOwn(menus, mode), 'Unknown menu.');
   const readInput = () => {
-    check(flags.input, 'Provide --input .buat-video/requests/<id>.json');
+    check(flags.input, 'Provide --input ' + w.home + '/requests/<id>.json');
     return flags.input === '-' ? JSON.parse(fs.readFileSync(0, 'utf8')) : w.json(flags.input);
   };
   if (action === 'setup') {
     check(flags.root?.trim(), 'Setup requires --root <project folder>.');
     w.ensure();
-  } else if (!w.has(dbFile)) {
+  } else if (!w.has(w.dbFile)) {
     check(['check', 'menu', 'home'].includes(action), 'Run setup with --root <project folder> first.');
     return {
       ...info,
       root,
+      dataDirectory: w.home,
       setupRequired: true,
       missingFolders: w.missing(),
       projects: w.projects(),
@@ -179,6 +178,7 @@ async function main() {
         missingFolders.push(settings.output);
       return {
         root,
+        dataDirectory: w.home,
         setupRequired: false,
         missingFolders,
         missingAssets: [settings.font, settings.watermark].filter((f) => f && !w.has(f)),
@@ -273,7 +273,7 @@ async function main() {
       return { backup, settings: await configure(input.settings) };
     }
     if (action === 'export-memory') {
-      const file = home + '/backups/memory-' + randomUUID() + '.json';
+      const file = w.home + '/backups/memory-' + randomUUID() + '.json';
       w.write(file, {
         settings: store.settings(),
         preferences: store.list('preferences'),

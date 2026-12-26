@@ -1,6 +1,5 @@
 [
   "SKILL.md",
-  "agents/create-video.yaml",
   "agents/openai.yaml",
   "dashboard/app.js",
   "dashboard/icons.js",
@@ -10,7 +9,6 @@
   "dashboard/style.css",
   "dashboard/training.css",
   "dashboard/training.js",
-  "references/SKILL.md",
   "references/ideas.md",
   "references/memory.md",
   "references/online.md",

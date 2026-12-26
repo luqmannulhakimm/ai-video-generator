@@ -6,15 +6,22 @@ import { homedir } from 'node:os';
 
 export const source = 'studio/src/videos',
   media = 'studio/public/videos';
-export const home = '.buat-video',
-  dbFile = home + '/studio.sqlite';
-export const folders = [
-  source,
-  media,
-  'output',
-  home,
-  ...['backups', 'characters', 'brand', 'requests', 'work'].map((n) => home + '/' + n),
-];
+const defaultHome = '.create-video';
+
+// Reuse an existing studio in place. Asset paths and Python environments
+// can refer to its original directory, even after the skill itself is renamed.
+function studioDirectory(root) {
+  if (fs.existsSync(join(root, defaultHome, 'studio.sqlite')) || !fs.existsSync(root)) return defaultHome;
+  const matches = fs.readdirSync(root, { withFileTypes: true }).filter(
+    (entry) =>
+      entry.isDirectory() &&
+      /^\.[a-z]+-video$/.test(entry.name) &&
+      fs.lstatSync(join(root, entry.name, 'studio.sqlite'), { throwIfNoEntry: false })?.isFile(),
+  );
+  check(matches.length < 2, 'Multiple studio databases found. Choose a folder with one studio.');
+  return matches[0]?.name ?? defaultHome;
+}
+
 export const now = () => new Date().toISOString();
 export const hash = (...parts) =>
   createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 16);
@@ -87,7 +94,12 @@ export function resolveRoot(requested) {
           : requested,
     );
   for (let dir = process.cwd(); ; dir = dirname(dir)) {
-    if (fs.existsSync(join(dir, dbFile)) || fs.existsSync(join(dir, 'studio', 'voices.json'))) return dir;
+    if (
+      fs.existsSync(join(dir, defaultHome, 'studio.sqlite')) ||
+      fs.existsSync(join(dir, 'studio', 'voices.json')) ||
+      (fs.existsSync(join(dir, 'studio')) && studioDirectory(dir) !== defaultHome)
+    )
+      return dir;
     if (dirname(dir) === dir) return process.cwd();
   }
 }
@@ -98,6 +110,15 @@ export function workspace(root) {
     !fs.lstatSync(root, { throwIfNoEntry: false })?.isSymbolicLink(),
     'Select the actual root directory.',
   );
+  const home = studioDirectory(root);
+  const dbFile = home + '/studio.sqlite';
+  const folders = [
+    source,
+    media,
+    'output',
+    home,
+    ...['backups', 'characters', 'brand', 'requests', 'work'].map((n) => home + '/' + n),
+  ];
   function path(rel) {
     let dest = root;
     for (const part of rel.split('/')) {
@@ -163,5 +184,5 @@ export function workspace(root) {
           .map((e) => e.name)
           .sort();
   }
-  return { root, path, has, read, write, json, mkdir, missing, ensure, projects };
+  return { root, home, dbFile, path, has, read, write, json, mkdir, missing, ensure, projects };
 }

@@ -1,6 +1,0 @@
-interface:
-  display_name: "Create Video (legacy command)"
-  short_description: "Open the existing video studio with the original command"
-  default_prompt: "Use $buat-video to open my existing studio."
-policy:
-  allow_implicit_invocation: false

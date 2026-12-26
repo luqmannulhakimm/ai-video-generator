@@ -46,7 +46,6 @@ const styles = [
   'Stop motion',
   'Minimal vector',
 ];
-const styleName = () => (s.style === 'Animasi penerangan' ? styles[0] : s.style);
 const mode = () => ({ ask: 'Ask every time', approval: 'Approval', persistence: 'Persistence' })[s.mode];
 const filename = (path) => path?.split(/[\\/]/).pop();
 const asset = (p, ext) => p.files.find((a) => a.ext === ext);
@@ -156,10 +155,11 @@ function narrators() {
   for (const { id, name } of data.voices) voices.set(id, name);
   return voices;
 }
+function languageLabel() {
+  return data.onlineVoices.some((voice) => voice.locale === 'ms-MY') ? 'Malay (Malaysia)' : s.language;
+}
 function composer() {
-  const example = data.onlineVoices.some((voice) => voice.locale === 'ms-MY')
-    ? 'Kenapa langit bertukar warna waktu senja?'
-    : 'Why does the sky change color at sunset?';
+  const example = 'Why does the sky change color at sunset?';
   const voices = narrators();
   const choices = (current, options) => [...new Set([current, ...options])];
   const saved = savedChoices(data);
@@ -167,7 +167,7 @@ function composer() {
     delete draft.style;
     toast('That style is unavailable. Check the selection before copying.', true);
   }
-  const selected = draft.style ?? (s.styleRef ? 'saved:' + s.styleRef : styleName());
+  const selected = draft.style ?? (s.styleRef ? 'saved:' + s.styleRef : s.style);
   const summary = styleSummary(data, selected);
   return `<section class="intro">
     <div class="dots" aria-hidden="true">${i('point', 12).repeat(4)}</div>
@@ -176,7 +176,7 @@ function composer() {
     <form id="compose">
       <textarea name="topic" rows="2" aria-labelledby="question" placeholder="${example}" maxlength="2000" required>${esc(draft.topic)}</textarea>
       <div class="prompt-tools">
-        ${select('Visual style', 'style', selected, [...choices(styleName(), styles), ...saved, ['my-styles', 'Manage my styles…']], { icon: 'video' })}
+        ${select('Visual style', 'style', selected, [...choices(s.style, styles), ...saved, ['my-styles', 'Manage my styles…']], { icon: 'video' })}
         ${select('Platform', 'platform', draft.platform ?? s.platform, choices(s.platform, platforms), { icon: 'mobile' })}
         ${select('Narrator', 'narrator', draft.narrator ?? data.narrator?.voice_id ?? '', [...voices], { icon: 'voice', short: voiceName })}
         <button type="submit" class="accent">${i('copy', 24)}Copy prompt</button>
@@ -267,12 +267,7 @@ function overview() {
     '<section class="surface defaults"><h2>Studio defaults</h2>' +
     '<div class="quick-grid">' +
     quick('voice', 'Narrator', voiceName(data.narrator?.name), 'voice') +
-    quick(
-      'globe',
-      'Video language',
-      s.language === 'BM Malaysia' ? 'Malay (Malaysia)' : s.language,
-      'settings',
-    ) +
+    quick('globe', 'Video language', languageLabel(), 'settings') +
     quick('workflow', 'Production mode', mode(), 'settings') +
     '</div></section>'
   );
@@ -620,7 +615,7 @@ function style() {
             .map(
               (v, n) =>
                 '<button class="swatch ' +
-                (styleName() === v ? 'selected' : '') +
+                (s.style === v ? 'selected' : '') +
                 '" type="button" data-do="preset:' +
                 n +
                 '"><span class="pattern p' +
@@ -631,7 +626,7 @@ function style() {
             )
             .join('') +
           '</div>' +
-          input('Style or custom direction', 'style', styleName(), 'text', 'required') +
+          input('Style or custom direction', 'style', s.style, 'text', 'required') +
           input('Renderer', 'renderer', s.renderer, 'text', 'required') +
           input('Color palette', 'palette', s.palette, 'text', 'placeholder="Midnight blue, amber, ivory"') +
           input('Brand', 'brand', s.brand),
@@ -664,8 +659,8 @@ function settings() {
           select(
             'Video language',
             'language',
-            s.language,
-            ['BM Malaysia', 'English', 'Bahasa Indonesia', 'Spanish'],
+            languageLabel(),
+            ['English', 'Malay (Malaysia)', 'Indonesian', 'Spanish'],
             { editable: true },
           ) +
             select('Platform', 'platform', s.platform, platforms, { editable: true }) +
@@ -747,7 +742,7 @@ function voice() {
       ['elevenlabs', 'ElevenLabs only'],
     ]) +
       '<div class="full">' +
-      status('Browser voices for ' + s.language, online || 'Choose BM Malaysia or English') +
+      status('Browser voices for ' + languageLabel(), online || 'Choose English or Malay (Malaysia)') +
       '<p>Online narration uses the approved script to create audio and a timed transcript. ' +
       'Voice quality can vary. <a href="https://www.oropus.com/#text-to-speech" target="_blank" rel="noopener noreferrer">Open Oropus</a></p></div>',
     'Auto offers a browser voice if ElevenLabs is unavailable. Your AI agent will ask before sharing the script. Your saved ElevenLabs voice stays available.',
@@ -784,7 +779,7 @@ function voice() {
         ) +
         card(
           'Sound direction',
-          input('Narration tone', 'tone', s.tone === 'Santai' ? 'Casual' : s.tone, 'text', 'required') +
+          input('Narration tone', 'tone', s.tone, 'text', 'required') +
             '<div></div>' +
             toggle('Background music', 'music', s.music) +
             toggle('Sound effects', 'sfx', s.sfx),
@@ -1206,7 +1201,7 @@ async function send(form) {
           ? 'Use saved style [' + v.style.slice(6) + ']'
           : 'Visual style: ' + v.style,
         'Platform: ' + v.platform,
-        'Language: ' + s.language,
+        'Language: ' + languageLabel(),
         v.narrator && voice ? 'Narrator: ' + voice : '',
       ]
         .filter(Boolean)
@@ -1261,6 +1256,7 @@ async function send(form) {
   if (form.id === 'settings') {
     if (page === 'settings') {
       if (v.gui === s.gui) delete v.gui;
+      if (v.language === languageLabel()) delete v.language;
       for (const k of ['width', 'height', 'fps']) v[k] = Number(v[k]);
       v.duration = v.duration ? Number(v.duration) : 'best';
       v.creditLimit = v.creditLimit ? Number(v.creditLimit) : null;
@@ -1274,14 +1270,12 @@ async function send(form) {
       delete v.voice_id;
       delete v.saved;
       v.model = v.model || null;
-      if (s.tone === 'Santai' && v.tone === 'Casual') delete v.tone;
     }
     if (page === 'style') {
-      if (v.style !== styleName()) {
+      if (v.style !== s.style) {
         v.styleRef = null;
         delete draft.style;
       }
-      if (s.style === 'Animasi penerangan' && v.style === styles[0]) delete v.style;
       for (const el of form.querySelectorAll('[type=file]'))
         if (el.files.length) v[el.dataset.target] = await uploadFile(el);
     }

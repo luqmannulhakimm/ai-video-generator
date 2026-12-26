@@ -66,7 +66,7 @@ test('installed dashboard shares local settings, memory, projects and range play
   assert.ok(!existsSync(root));
   await save({ action: 'setup' });
   const { revision, settings } = await state();
-  assert.equal(settings.language, 'BM Malaysia');
+  assert.equal(settings.language, 'English');
   assert.equal(settings.voice, null);
   await save({
     action: 'settings',
@@ -81,7 +81,7 @@ test('installed dashboard shares local settings, memory, projects and range play
   assert.equal((await send({ action: 'settings', revision, patch: { fps: 12 } })).status, 400);
   assert.equal(cli('settings').duration, 38);
   await save({ action: 'settings', revision: (await state()).revision, patch: { voiceSource: 'browser' } });
-  assert.equal((await state()).narrator.name, 'Osman (Oropus)');
+  assert.equal((await state()).narrator.name, 'Aria (Oropus)');
   assert.equal(cli('settings').voice.voice_id, 'local_test');
   cli('settings', 'voice-source', 'auto');
   assert.equal((await state()).narrator.name, 'Test');
@@ -98,7 +98,7 @@ test('installed dashboard shares local settings, memory, projects and range play
     }),
   );
   assert.equal(pr.config.duration, 38);
-  const db = new DatabaseSync(join(root, '.buat-video/studio.sqlite'));
+  const db = new DatabaseSync(join(root, '.create-video/studio.sqlite'));
   const f = 'My videos/Demo/Demo.mp4';
   mkdirSync(join(root, 'My videos/Demo'));
   writeFileSync(join(root, f), '0123456789');
@@ -108,12 +108,12 @@ test('installed dashboard shares local settings, memory, projects and range play
   const clip = await fetch(new URL(file.url, url), { headers: { Range: 'bytes=3-5' } });
   assert.equal(clip.status, 206);
   assert.equal(await clip.text(), '345');
-  assert.equal((await fetch(url + '.buat-video/studio.sqlite')).status, 404);
+  assert.equal((await fetch(url + '.create-video/studio.sqlite')).status, 404);
   assert.equal((await fetch(url + 'media/unknown')).status, 404);
   assert.equal((await send({ action: 'tts' })).status, 400);
   await save({ action: 'settings', revision: (await state()).revision, patch: { gui: true } });
   assert.equal(cli('settings', 'gui').gui, true);
-  const source = fileURLToPath(new URL('../.agents/skills/buat-video/scripts/studio.mjs', import.meta.url));
+  const source = fileURLToPath(new URL('../.agents/skills/create-video/scripts/studio.mjs', import.meta.url));
   const reused = JSON.parse(
     execFileSync(process.execPath, [source, 'home', '--gui', '--root', root], {
       env: { ...process.env, CI: 'true' },
@@ -129,7 +129,7 @@ test('installed dashboard shares local settings, memory, projects and range play
 
 test('headless sessions, one-time localhost, server reuse and GUI off are scoped to the studio', async (t) => {
   const tmp = mkdtempSync(join(tmpdir(), 'video-gui-'));
-  const entry = fileURLToPath(new URL('../.agents/skills/buat-video/scripts/studio.mjs', import.meta.url));
+  const entry = fileURLToPath(new URL('../.agents/skills/create-video/scripts/studio.mjs', import.meta.url));
   const first = join(tmp, 'First studio'),
     second = join(tmp, 'Second studio');
   const cli = (root, ...args) =>
@@ -141,7 +141,7 @@ test('headless sessions, one-time localhost, server reuse and GUI off are scoped
     );
   t.after(() => {
     for (const root of [first, second])
-      if (existsSync(join(root, '.buat-video/studio.sqlite'))) cli(root, 'settings', 'gui', 'off');
+      if (existsSync(join(root, '.create-video/studio.sqlite'))) cli(root, 'settings', 'gui', 'off');
     rmSync(tmp, { recursive: true, force: true });
   });
   for (const root of [first, second]) cli(root, 'setup');
@@ -177,7 +177,7 @@ test(
   },
   (t) => {
     const root = mkdtempSync(join(tmpdir(), 'video-desktop-'));
-    const entry = fileURLToPath(new URL('../.agents/skills/buat-video/scripts/studio.mjs', import.meta.url));
+    const entry = fileURLToPath(new URL('../.agents/skills/create-video/scripts/studio.mjs', import.meta.url));
     const log = join(root, 'launch.log');
     const opener = join(root, process.platform === 'darwin' ? 'open' : 'xdg-open');
     writeFileSync(opener, '#!/bin/sh\necho "$1" >> "$OPEN_LOG"\nexit "$OPEN_EXIT"\n', { mode: 0o755 });
@@ -195,7 +195,7 @@ test(
     const cli = (...args) =>
       JSON.parse(execFileSync(process.execPath, [entry, ...args, '--root', root], { env }));
     t.after(() => {
-      if (existsSync(join(root, '.buat-video/studio.sqlite'))) cli('settings', 'gui', 'off');
+      if (existsSync(join(root, '.create-video/studio.sqlite'))) cli('settings', 'gui', 'off');
       rmSync(root, { recursive: true, force: true });
     });
     cli('setup');
@@ -206,7 +206,7 @@ test(
     const failed = cli('home');
     assert.equal(failed.interface, 'chat');
     assert.ok(failed.warning);
-    assert.ok(!readdirSync(join(root, '.buat-video')).some((name) => name.startsWith('dashboard-')));
+    assert.ok(!readdirSync(join(root, '.create-video')).some((name) => name.startsWith('dashboard-')));
     assert.equal(cli('settings').gui, true);
 
     env.OPEN_EXIT = '0';

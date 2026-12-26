@@ -4,14 +4,14 @@ Codex researches the story, writes the script, builds the visuals and checks qua
 
 ## Start and review
 
-Resolve saved profiles using [Video Training](training.md) before starting. Use the exact `styleRef` such as `"explainer-bm@1"`. When selected, its approved directions take precedence over the old preset label. Pass explicit per-video rule changes as `styleOverrides`. An explicit built-in or custom `style` bypasses the saved default. Otherwise keep the studio default. Preserve the language, brand, safe margins, subtitle mode, cast and narrator. On resume read the project's `styleProfile` snapshot even when its library entry has been removed. Never reopen the clips for production.
+Resolve saved profiles using [Video Training](training.md) before starting. Use the exact `styleRef` such as `"science-explainer@1"`. When selected, its approved directions take precedence over the old preset label. Pass explicit per-video rule changes as `styleOverrides`. An explicit built-in or custom `style` bypasses the saved default. Otherwise keep the studio default. Preserve the language, brand, safe margins, subtitle mode, cast and narrator. On resume read the project's `styleProfile` snapshot even when its library entry has been removed. Never reopen the clips for production.
 
 Read `styleGuide` from start and board. Use the hook in the brief and script, turn its timing targets into scenes and author the requested framing, lighting, accent and transitions. Explain unsupported effects and significant pacing deviations before production. The renderer applies the approved push, pull or pan to each scene, so avoid duplicating that camera move. It groups cues, styles burned-in subtitles and uses the accent for their outline unless a brand palette takes priority. Review `qa.style` and verify the timing, subtitle placement, colour and visual directions in the rendered samples. Report meaningful approximations to the user.
 
 Check [setup](setup.md). Use unique UTF-8 JSON requests, each relative to the root. Start once with `studio start --input FILE`, for example
 
 ```json
-{"topic":"Kenapa jalan nampak basah bila panas?","mode":"approval","duration":"best","seconds":35,"angle":"Follow light from the sky to the driver."}
+{"topic":"Why do roads look wet on a hot day?","mode":"approval","duration":"best","seconds":35,"angle":"Follow light from the sky to the driver."}
 ```
 
 Use approval or persistence. For Auto supply best and positive integer seconds. For fixed length give duration as an integer or custom plus seconds. Override only fields requested for this project. For an existing clip with burned-in subtitles, use sidecar to prevent overlap. Use the returned SLUG. SRC is `studio/src/videos/SLUG` and MEDIA is `studio/public/videos/SLUG`. Read `studio status SLUG` for the current stage and revision REV. Keep animation sources in SRC/render. Respect project settings, cast and memory snapshots.
@@ -21,7 +21,7 @@ Use approval or persistence. For Auto supply best and positive integer seconds. 
 3. **build-board** — Write SRC/scenes.json as an array. Each entry has positive integer ms, vo (empty for pauses), visual and camera. Use exact total milliseconds and exact script words and punctuation in order. Describe poses, motion, transitions, framing, lighting and camera. Example entry
 
 ```json
-{"ms":3200,"vo":"Nampak air tu?","visual":"Sky reflected on the road as a car approaches.","camera":"Low tracking shot by the wheel."}
+{"ms":3200,"vo":"See that water?","visual":"Sky reflected on the road as a car approaches.","camera":"Low tracking shot by the wheel."}
 ```
 
 4. Run `studio board SLUG`. Archive manual storyboard edits and reconcile them in scenes.json before regeneration. At **review-board** show the full timing, narration, action and camera table with file link in Approval. Ask **Approve and produce, or revise scenes?** Only after approval call `studio approve-board SLUG REV`. In Persistence review timing, continuity and alignment, then `studio auto-board SLUG REV` using the new board revision.
@@ -49,5 +49,5 @@ For **recording-pending** check receipts and provider history first. Recover com
 4. Inspect and immediately register each clip with `studio scene SLUG N --file MEDIA/production/source-N.mp4` starting at 1. Check status after changes and regenerate affected scenes only.
 5. Supply full-duration licensed MEDIA/music.wav and MEDIA/sfx.wav when enabled. Design MEDIA/cover.png at video resolution when requested. Otherwise a frame is extracted. Write SRC/caption.md for custom copy or use the title, script and CTA fallback. Respect brand, fonts and watermark settings.
 6. **ready-to-render** — `studio render SLUG` stages the video and optional companion files and checks decoding, dimensions, timing, audio and black frames. Fix failed inputs and retry.
-7. **inspect** — View qa.review, listen to the audio and check subtitles, composition, continuity, opening, ending and cover. Correct problems and render again if needed. Run `studio publish SLUG REVIEW_ID` only for the inspected render. In **publishing** resume from .buat-video/work/SLUG-REV/review.json with the same ID.
+7. **inspect** — View qa.review, listen to the audio and check subtitles, composition, continuity, opening, ending and cover. Correct problems and render again if needed. Run `studio publish SLUG REVIEW_ID` only for the inspected render. In **publishing** resume from .create-video/work/SLUG-REV/review.json with the same ID.
 8. **exported** — Run `studio verify-output SLUG`. Deliver the MP4 and folder links first. In Persistence keep working documents in the studio. For **repair-export** check digests and restore originals or create a new version. Never overwrite earlier exports or write loose files to the output root. Closing chat preserves checkpoints for the next session.

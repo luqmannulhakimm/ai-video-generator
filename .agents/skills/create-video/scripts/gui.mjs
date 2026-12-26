@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { check, dbFile, hash, home } from './workspace.mjs';
+import { check, hash } from './workspace.mjs';
 
 export const defaultPort = 4317;
 const dashboard = fileURLToPath(new URL('dashboard.mjs', import.meta.url));
@@ -9,7 +9,7 @@ const legacyEntry = fileURLToPath(new URL('studio.mjs', import.meta.url));
 // A dashboard started with an explicit path and an updater using cwd can see
 // different spellings of the same folder (e.g. /var and /private/var on macOS).
 export const identityFor = (w) =>
-  hash('buat-video', fs.existsSync(w.root) ? fs.realpathSync.native(w.root) : w.root);
+  hash(w.home.slice(1), fs.existsSync(w.root) ? fs.realpathSync.native(w.root) : w.root);
 
 export function hasDesktop(env = process.env, platform = process.platform) {
   if (env.SSH_CONNECTION || env.SSH_TTY || env.SSH_CLIENT || env.CI) return false;
@@ -20,10 +20,10 @@ export function hasDesktop(env = process.env, platform = process.platform) {
 
 // A studio can fall back to an OS-assigned port. Track it only after setup.
 // Never trust a saved port on its own: another process may now own it.
-const marker = (port) => home + '/dashboard-' + port + '.json';
+const marker = (w, port) => w.home + '/dashboard-' + port + '.json';
 export function trackDashboard(w, server) {
-  if (!w.has(dbFile)) return;
-  const file = marker(server.address().port);
+  if (!w.has(w.dbFile)) return;
+  const file = marker(w, server.address().port);
   w.write(file, { pid: process.pid });
   server.once('close', () => {
     if (w.has(file) && w.json(file).pid === process.pid) fs.unlinkSync(w.path(file));
@@ -38,7 +38,7 @@ async function matches(url, w) {
     // Older dashboards included their skill installation path in the ID.
     return (
       identity === identityFor(w) ||
-      identity === hash('buat-video', w.root) ||
+      identity === hash(w.home.slice(1), w.root) ||
       identity === hash(w.root, legacyEntry)
     );
   } catch {
@@ -48,8 +48,8 @@ async function matches(url, w) {
 
 export async function runningDashboards(w, port) {
   const ports = new Set([port ?? defaultPort]);
-  if (port == null && w.has(dbFile)) {
-    for (const file of fs.readdirSync(w.path(home))) {
+  if (port == null && w.has(w.dbFile)) {
+    for (const file of fs.readdirSync(w.path(w.home))) {
       const m = /^dashboard-([1-9]\d{0,4})\.json$/.exec(file);
       if (m && Number(m[1]) <= 65535) ports.add(Number(m[1]));
     }

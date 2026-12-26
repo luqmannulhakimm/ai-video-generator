@@ -6,7 +6,7 @@ Use [Oropus](https://www.oropus.com/#text-to-speech) for online narration when t
 
 Use the video language, independent of the chat language. For Malaysian Malay choose Osman or Yasmin (Malay, Malaysia). For English choose Aria or Ava (English, United States). These are separate synthetic voices. Pronunciation, pacing and quality can differ from ElevenLabs. Confirm a change of narrator or accent when a specific one was requested. Do not silently translate an approved script.
 
-For a new video put `"voiceSource":"browser"` and optionally `"browserVoice":"Yasmin"` in the start request. The default speaker is Osman for BM Malaysia or Aria for English. Preserve the ElevenLabs settings. For an existing video use the approved project directly. Never change the brief, approvals or project metadata to force a voice change.
+For a new video put `"voiceSource":"browser"` and optionally `"browserVoice":"Yasmin"` in the start request. The default speaker is Aria for English or Osman for Malay (Malaysia). Preserve the ElevenLabs settings. For an existing video use the approved project directly. Never change the brief, approvals or project metadata to force a voice change.
 
 ## Produce a take
 

@@ -8,7 +8,7 @@ import { basename, extname, isAbsolute } from 'node:path';
 import { parseArgs } from 'node:util';
 import { spawn, execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { workspace, resolveRoot, dbFile, source, home, hash, check } from './workspace.mjs';
+import { workspace, resolveRoot, source, hash, check } from './workspace.mjs';
 import { openStore } from './store.mjs';
 import { status } from './production.mjs';
 import { defaultNarrator, onlineVoices } from './online.mjs';
@@ -28,7 +28,7 @@ const root = resolveRoot(opts.root),
   w = workspace(root);
 const port = Number(opts.port ?? defaultPort);
 check(Number.isInteger(port) && port >= 0 && port <= 65535, 'Invalid port.');
-check(w.has(dbFile) || opts.root?.trim(), 'Choose a studio folder with --root "path".');
+check(w.has(w.dbFile) || opts.root?.trim(), 'Choose a studio folder with --root "path".');
 const entry = fileURLToPath(new URL('studio.mjs', import.meta.url));
 const assets = new Map(
   [
@@ -139,7 +139,7 @@ function register(file, bytes) {
   return { url: '/media/' + id, name: basename(file), ext, bytes };
 }
 async function state() {
-  if (!w.has(dbFile)) return { setupRequired: true, root };
+  if (!w.has(w.dbFile)) return { setupRequired: true, root };
   if (!health) await healthCheck();
   files.clear();
   const db = await openStore(w);
@@ -245,13 +245,13 @@ async function styleAction(d, file) {
   }
 }
 async function uploadReference(req) {
-  check(w.has(dbFile), 'Set up the studio first.');
+  check(w.has(w.dbFile), 'Set up the studio first.');
   const bytes = Number(req.headers['content-length']);
   diskBudget(w, bytes);
   const { id, revision, name, start, end } = JSON.parse(decodeURIComponent(req.headers['x-reference'] || ''));
   const ext = extname(name).toLowerCase();
   check(['.mp4', '.mov', '.webm'].includes(ext), 'Choose MP4, MOV or WebM.');
-  const temp = w.path(home + '/requests/reference-' + randomUUID() + ext);
+  const temp = w.path(w.home + '/requests/reference-' + randomUUID() + ext);
   try {
     await pipeline(req, fs.createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
     check(fs.statSync(temp).size === bytes, 'Incomplete upload. Try again.');
@@ -290,7 +290,7 @@ async function action(d) {
       return { url };
     }
     case 'setup': {
-      const first = !w.has(dbFile);
+      const first = !w.has(w.dbFile);
       await cli(['setup']);
       if (first) trackDashboard(w, server);
       await healthCheck();
@@ -344,7 +344,7 @@ async function action(d) {
       if (actor.references)
         check(
           actor.references.every(
-            (f) => f.startsWith(home + '/characters/') || f.startsWith(home + '/brand/'),
+            (f) => f.startsWith(w.home + '/characters/') || f.startsWith(w.home + '/brand/'),
           ),
           'Use images imported through the studio.',
         );
@@ -358,7 +358,7 @@ async function action(d) {
       );
       const data = Buffer.from(d.data, 'base64');
       check(data.length > 0 && data.length <= 8 * 1024 * 1024, 'Choose a file up to 8 MB.');
-      const file = home + '/brand/' + randomUUID() + ext;
+      const file = w.home + '/brand/' + randomUUID() + ext;
       fs.writeFileSync(w.path(file), data, { flag: 'wx', mode: 0o600 });
       return { file };
     }
@@ -474,7 +474,7 @@ const server = http.createServer(async (req, res) => {
         chunks.push(part);
       }
       const d = JSON.parse(Buffer.concat(chunks).toString());
-      check(['setup', 'switch', 'stop'].includes(d.action) || w.has(dbFile), 'Set up the studio first.');
+      check(['setup', 'switch', 'stop'].includes(d.action) || w.has(w.dbFile), 'Set up the studio first.');
       const result = await action(d);
       if (d.action === 'stop' || (d.action === 'settings' && d.patch.gui === false)) {
         res.setHeader('Connection', 'close');

@@ -237,7 +237,7 @@ def export(job):
     if cfg["saveWav"]:
         shutil.copyfile(work / "voice.wav", dest / (job["voice"] + " - " + name + ".wav"))
     if cfg["saveCover"]:
-        cover = dest / (name + (" - Kulit.png" if re.match(r"^(bm|ms|malay|bahasa melayu)",cfg["language"],re.I) else " - Cover.png"))
+        cover = dest / (name + " - Cover.png")
         if job.get("cover"):
             with Image.open(job["cover"]) as im:
                 require(im.size == (width, height), "Incorrect cover dimensions.")

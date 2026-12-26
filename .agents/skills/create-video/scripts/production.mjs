@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { check, checksum, fileTitle, hash, home, media, now, voice } from './workspace.mjs';
+import { check, checksum, fileTitle, hash, media, now, voice } from './workspace.mjs';
 import { recordingKey } from './narration.mjs';
 import { render } from './runtime.mjs';
 import { story } from './story.mjs';
@@ -82,7 +82,7 @@ function sceneKey(ctx, n) {
   );
 }
 function jobPath(ctx) {
-  return home + '/work/' + ctx.slug + '-' + ctx.revision;
+  return ctx.w.home + '/work/' + ctx.slug + '-' + ctx.revision;
 }
 function reviewManifest(ctx) {
   return jobPath(ctx) + '/review.json';
@@ -274,17 +274,11 @@ export function makeExport(ctx) {
       w.has(recording.file + '.json') &&
       w.json(recording.file + '.json').type === 'srt'
     ) {
-      const suffix = /^(bm|ms|malay|bahasa melayu|bahasa malaysia)/i.test(config.language)
-        ? 'Transkrip'
-        : 'Transcript';
-      w.write(staging + '/' + name + ' - ' + suffix + '.txt', ctx.script + '\n');
+      w.write(staging + '/' + name + ' - Transcript.txt', ctx.script + '\n');
     }
     if (config.saveCaption)
       w.write(
-        staging +
-          '/' +
-          name +
-          (/^(bm|ms|malay|bahasa melayu)/i.test(config.language) ? ' - Kapsyen.md' : ' - Caption.md'),
+        staging + '/' + name + ' - Caption.md',
         w.read(folder + '/caption.md') ||
           [ctx.brief.topic, ctx.script, config.cta].filter(Boolean).join('\n\n') + '\n',
       );

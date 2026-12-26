@@ -3,11 +3,10 @@ import { resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { check, checksum, field, home, isSlug, now, slugify } from './workspace.mjs';
+import { check, checksum, field, isSlug, now, slugify } from './workspace.mjs';
 import { runtimePython } from './runtime.mjs';
 import { cleanRules, fields, groups, resolveStyle, shotPlan } from './style-profile.mjs';
 
-const base = home + '/styles';
 export const maxReferenceBytes = 256 * 1024 * 1024;
 const worker = fileURLToPath(new URL('training.py', import.meta.url));
 const uid = () => randomUUID().replaceAll('-', '');
@@ -18,9 +17,9 @@ const text = (value, key, max = 280) => {
   return str;
 };
 const item = (row) => (row ? JSON.parse(row.value) : null);
-const folder = (id) => base + '/' + id;
-const clipPath = (id, clip) => folder(id) + '/clips/' + clip;
-const samplePath = (id, key) => folder(id) + '/previews/' + key;
+const folder = (w, id) => w.home + '/styles/' + id;
+const clipPath = (w, id, clip) => folder(w, id) + '/clips/' + clip;
+const samplePath = (w, id, key) => folder(w, id) + '/previews/' + key;
 const defaultDraft = () => ({ stage: 'draft', rules: {}, suggestions: {}, primary: null, notes: '' });
 const saveDraft = (db, id, value) =>
   db.run('INSERT OR REPLACE INTO style_drafts VALUES(?,?)', id, JSON.stringify(value));
@@ -72,11 +71,11 @@ function links(w, id, link) {
   return {
     preview(p) {
       if (!p || !p.key) return p;
-      const path = samplePath(id, p.key);
+      const path = samplePath(w, id, p.key);
       return { ...p, file: file(path + '.mp4'), thumb: file(path + '.jpg') };
     },
     clip(c) {
-      const path = clipPath(id, c.key);
+      const path = clipPath(w, id, c.key);
       return {
         ...c,
         file: file(path + '.mp4'),
@@ -141,7 +140,7 @@ export function diskBudget(w, bytes) {
     Number.isSafeInteger(bytes) && bytes > 0 && bytes <= maxReferenceBytes,
     'Choose a video up to 256 MB.',
   );
-  const stats = fs.statfsSync(w.path(home));
+  const stats = fs.statfsSync(w.path(w.home));
   check(stats.bavail * stats.bsize >= bytes + 64 * 1024 * 1024, 'Free more studio disk space for this clip.');
 }
 function sourceInfo(w, db, input, file) {
@@ -180,7 +179,7 @@ function choices(input) {
 }
 function cleanSample(w, id, preview) {
   if (!preview?.key) return;
-  for (const ext of ['.jpg', '.mp4']) fs.rmSync(w.path(samplePath(id, preview.key) + ext), { force: true });
+  for (const ext of ['.jpg', '.mp4']) fs.rmSync(w.path(samplePath(w, id, preview.key) + ext), { force: true });
 }
 function resetDraft(draft) {
   return { ...defaultDraft(), primary: draft.primary, notes: draft.notes };
@@ -205,7 +204,7 @@ function selections(clips, draft, input) {
 }
 function removeClipFiles(w, id, clip) {
   for (const ext of ['.mp4', '.jpg', '-sheet.jpg'])
-    fs.rmSync(w.path(clipPath(id, clip.key) + ext), { force: true });
+    fs.rmSync(w.path(clipPath(w, id, clip.key) + ext), { force: true });
 }
 function newStyle(w, db, input) {
   const name = text(input.name, 'style name', 64);
@@ -317,8 +316,8 @@ async function addClip(w, db, id, input, file) {
       'This segment is already in the style.',
     );
     const key = uid();
-    w.mkdir(folder(id) + '/clips');
-    const dest = clipPath(id, key);
+    w.mkdir(folder(w, id) + '/clips');
+    const dest = clipPath(w, id, key);
     const destination = w.path(dest + '.mp4'),
       thumb = w.path(dest + '.jpg');
     const draft = readDraft(db, id);
@@ -373,7 +372,7 @@ async function analyse(w, db, id, input) {
       saveDraft(db, id, { ...draft, primary, notes });
     });
     for (const [i, c] of clips.entries()) {
-      const prefix = clipPath(id, c.key);
+      const prefix = clipPath(w, id, c.key);
       const source = w.path(prefix + '.mp4'),
         sheet = w.path(prefix + '-sheet.jpg');
       check(fs.existsSync(source), 'Missing segment for ' + c.name + '. Remove it and add a replacement.');
@@ -418,8 +417,8 @@ async function preview(w, db, id, input) {
     try {
       if (sample.kind === 'video') {
         sample.key = uid();
-        w.mkdir(folder(id) + '/previews');
-        const dest = samplePath(id, sample.key);
+        w.mkdir(folder(w, id) + '/previews');
+        const dest = samplePath(w, id, sample.key);
         const meta = await execute('Rendering 8 seconds', {
           op: 'preview',
           rules: draft.rules,
@@ -608,7 +607,7 @@ export async function training(w, db, op, id, input = {}, options = {}) {
         );
         if (draft.preview.key)
           check(
-            w.has(samplePath(id, draft.preview.key) + '.mp4'),
+            w.has(samplePath(w, id, draft.preview.key) + '.mp4'),
             'Preview is missing. Render the sample again.',
           );
         const { rules, sources, notes, primary, preview } = draft;

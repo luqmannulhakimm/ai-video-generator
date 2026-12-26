@@ -4,9 +4,7 @@ import { check, hash } from './workspace.mjs';
 export function onlineVoices(language) {
   const label = language.trim().toLowerCase().replaceAll('_', '-');
   const malay =
-    /^(?:ms(?:-my)?|bm|malay|malaysian malay|bahasa (?:melayu|malaysia))(?: malaysia|\s*\(malaysia\))?$/.test(
-      label,
-    );
+    /^(?:ms(?:-my)?|bm|malay|malaysian malay)(?: malaysia|\s*\(malaysia\))?$/.test(label);
   const english = /^(?:en(?:-us)?|english)(?:\s*\((?:us|united states)\))?$/.test(label);
   if (!malay && !english) return [];
   const locale = malay ? 'ms-MY' : 'en-US';

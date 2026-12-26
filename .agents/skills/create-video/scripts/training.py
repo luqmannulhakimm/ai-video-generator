@@ -115,7 +115,7 @@ def preview(job):
     groups = [" ".join(words[i:i+group]) for i in range(0,len(words),group)]
     pos = {"bottom":.8, "middle":.5, "top":.21}.get(rules.get("captions"),.8)
     motion = rules.get("motion","steady")
-    bottle = re.search(r"\b(botol|bottle)\b",topic,re.I)
+    bottle = re.search(r"\bbottle\b",topic,re.I)
     frames = job["shots"]
     cmd = [FF, "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
            "-s", f"{width}x{height}", "-r", str(fps), "-i", "-", "-an", "-c:v", "libx264",

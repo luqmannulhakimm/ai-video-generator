@@ -4,11 +4,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check, workspace } from './workspace.mjs';
-import { installPackage, packageFiles, readPackage, receipt } from './package.mjs';
+import { installPackage, packageFiles, readPackage, receipt, remote } from './package.mjs';
 
-const remote = 'https://github.com/luqmannulhakimm/ai-video-generator.git';
 const branch = 'refs/heads/main';
-const path = '.agents/skills/buat-video';
+const path = '.agents/skills/create-video';
 // Resolve the running copy, even when the studio belongs to a different Git repository.
 const skill = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const repo = resolve(skill, '../../..');
@@ -91,7 +90,7 @@ async function updateClone(previous, latest, beforeApply) {
   );
   for (const file of files) check(regular.has(file), 'Incomplete skill on GitHub. Check ' + file);
   check(
-    !git(repo, ['diff', '--name-only', previous, latest, '--', '.buat-video', 'studio', 'output']),
+    !git(repo, ['diff', '--name-only', previous, latest, '--', ':(glob).*-video/**', 'studio', 'output']),
     'Update would touch studio data.',
   );
   await beforeApply();
@@ -106,7 +105,7 @@ async function updateClone(previous, latest, beforeApply) {
 }
 
 async function updateInstalled(previous, latest, checkOnly, beforeApply) {
-  const temp = fs.mkdtempSync(join(tmpdir(), 'buat-video-update-'));
+  const temp = fs.mkdtempSync(join(tmpdir(), 'create-video-update-'));
   try {
     // No original clone is needed. Never execute the downloaded installer.
     git(
@@ -116,7 +115,7 @@ async function updateInstalled(previous, latest, checkOnly, beforeApply) {
     );
     check(head(temp) === latest, 'GitHub changed. Try update again.');
     const current = readPackage(skill);
-    const next = readPackage(join(temp, path), { standalone: current.standalone });
+    const next = readPackage(join(temp, path));
     if (next.digest === current.digest) return { status: 'current' };
     if (checkOnly) return { status: 'available' };
     if (previous?.revision) requireAncestor(temp, previous.revision, latest);
