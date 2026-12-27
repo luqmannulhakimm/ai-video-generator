@@ -16,6 +16,7 @@ import { hasDesktop, openDashboard, stopDashboards } from './gui.mjs';
 import { updateSkill } from './update.mjs';
 import { start, story } from './story.mjs';
 import { readEdits } from './edits.mjs';
+import { readAttachments } from './attachments.mjs';
 import { training } from './training.mjs';
 import { installRuntime, probe } from './runtime.mjs';
 import { attach, attachOnline, begin, generate, requireElevenLabs, verifyAPI } from './narration.mjs';
@@ -230,6 +231,7 @@ async function main() {
     if (action === 'runtime') return installRuntime(w);
     if (action === 'history') return history(w, store);
     if (action === 'project') return store.project(key);
+    if (action === 'attachments') return readAttachments(w, key);
     if (action === 'edits') return readEdits(w, store, key);
     if (action === 'styles') {
       const input = flags.input ? readInput() : {};

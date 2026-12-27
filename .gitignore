@@ -30,6 +30,7 @@
 /.agents/skills/create-video/dashboard/*
 !/.agents/skills/create-video/dashboard/index.html
 !/.agents/skills/create-video/dashboard/app.js
+!/.agents/skills/create-video/dashboard/attachments.js
 !/.agents/skills/create-video/dashboard/editor.js
 !/.agents/skills/create-video/dashboard/editor.css
 !/.agents/skills/create-video/dashboard/markup.js

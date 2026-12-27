@@ -12,6 +12,15 @@ import { workspace, resolveRoot, source, hash, check } from './workspace.mjs';
 import { openStore } from './store.mjs';
 import { status } from './production.mjs';
 import { exportKey, saveEdits, sequence, uploadAttachment } from './edits.mjs';
+import {
+  attachmentLimit,
+  attachmentTypes,
+  draftFolder,
+  listAttachments,
+  projectFolder,
+  saveAttachments,
+  uploadProjectFile,
+} from './attachments.mjs';
 import { defaultNarrator, onlineCatalog, onlineVoices } from './online.mjs';
 import { defaultPort, identityFor, runningDashboards, trackDashboard } from './gui.mjs';
 
@@ -35,6 +44,7 @@ const assets = new Map(
   [
     'index.html',
     'app.js',
+    'attachments.js',
     'editor.css',
     'editor.js',
     'markup.js',
@@ -60,6 +70,13 @@ const types = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.gif': 'image/gif',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
+  '.m4v': 'video/mp4',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
 };
 const identity = identityFor(w);
 const page = ['history', 'characters', 'memory', 'style', 'training', 'voice', 'settings'].includes(opts.page)
@@ -125,11 +142,16 @@ function cli(args, body) {
 }
 let health;
 const files = new Map();
-const styleFiles = new Map();
-function styleUrl(file) {
+const referenceFiles = new Map();
+function referenceUrl(file) {
   const key = hash(identity, file);
-  styleFiles.set(key, file);
+  referenceFiles.set(key, file);
   return '/media/' + key;
+}
+function attachmentLinks(folder, names) {
+  return listAttachments(w, folder, names).map(({ file, ...item }) =>
+    file ? { ...item, url: referenceUrl(file) } : item,
+  );
 }
 function register(file, bytes) {
   const ext = extname(file).toLowerCase();
@@ -175,6 +197,12 @@ async function state() {
           platform: brief.platform,
           styleRef: db.project(p.slug).styleRef,
           voice: s.actualVoice || brief.voice?.name,
+          ...(brief.attachments?.length
+            ? {
+                attachmentId: brief.attachmentId,
+                attachments: attachmentLinks(projectFolder(p.slug), brief.attachments.map((a) => a.name)),
+              }
+            : {}),
           files: artifacts,
           folder: s.output,
         };
@@ -194,12 +222,14 @@ async function state() {
     return {
       root,
       settings,
+      attachmentTypes,
+      attachmentLimit,
       narrator: defaultNarrator(settings),
       onlineCatalog,
       onlineVoices: onlineVoices(settings.language),
       missing,
       projects,
-      styles: listStyles(w, db, styleUrl),
+      styles: listStyles(w, db, referenceUrl),
       actors,
       health,
       voices: db.all('SELECT * FROM voices ORDER BY name'),
@@ -243,12 +273,12 @@ async function styleAction(d, file) {
       'Unknown style action.',
     );
     const result = await training(w, db, d.op, d.id, d.value, {
-      link: styleUrl,
+      link: referenceUrl,
       file,
       confirmed: d.confirmed === true,
     });
     if (['remove', 'purge', 'delete', 'preview', 'review'].includes(d.op))
-      for (const [key, path] of styleFiles) if (!w.has(path)) styleFiles.delete(key);
+      for (const [key, path] of referenceFiles) if (!w.has(path)) referenceFiles.delete(key);
     return result;
   } finally {
     db.close();
@@ -272,6 +302,17 @@ async function uploadReference(req) {
 }
 async function action(d) {
   switch (d.action) {
+    case 'draft-files':
+      return attachmentLinks(draftFolder(d.batch), d.names);
+    case 'save-attachments':
+      return saveAttachments(w, d);
+    case 'show-attachments': {
+      const folder = d.slug ? projectFolder(d.slug) : draftFolder(d.batch);
+      const path = w.path(folder);
+      check(fs.statSync(path, { throwIfNoEntry: false })?.isDirectory(), 'Attachment folder missing.');
+      check(await openBrowser(path), 'Could not open the attachment folder.');
+      return {};
+    }
     case 'edits': {
       const db = await openStore(w);
       try {
@@ -397,7 +438,7 @@ async function action(d) {
   }
 }
 function serveMedia(req, res, id) {
-  const file = files.get(id) || styleFiles.get(id);
+  const file = files.get(id) || referenceFiles.get(id);
   if (!file || !w.has(file)) {
     res.writeHead(404);
     return res.end();
@@ -426,7 +467,7 @@ function serveMedia(req, res, id) {
     "inline; filename*=UTF-8''" + encodeURIComponent(basename(file)).replaceAll("'", '%27'),
   );
   res.writeHead(range ? 206 : 200, {
-    'Content-Type': types[extname(file).toLowerCase()],
+    'Content-Type': types[extname(file).toLowerCase()] || 'application/octet-stream',
     'Content-Length': end - start + 1,
     'Accept-Ranges': 'bytes',
   });
@@ -470,13 +511,18 @@ const server = http.createServer(async (req, res) => {
     }
     if (
       req.method === 'POST' &&
-      (path === '/api/reference' || path === '/api/edit-attachment') &&
+      ['/api/reference', '/api/edit-attachment', '/api/project-attachment'].includes(path) &&
       req.headers['x-studio'] === '1' &&
       req.headers.origin === 'http://' + host &&
       req.headers['content-type'] === 'application/octet-stream'
     ) {
       if (path === '/api/reference') return json(200, await uploadReference(req));
       check(w.has(w.dbFile), 'Set up the studio first.');
+      if (path === '/api/project-attachment') {
+        const item = await uploadProjectFile(w, req);
+        const url = referenceUrl(draftFolder(item.batch) + '/' + item.name);
+        return json(200, { ...item, url });
+      }
       const db = await openStore(w);
       try {
         return json(200, await uploadAttachment(w, db, req));

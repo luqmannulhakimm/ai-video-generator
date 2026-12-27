@@ -2,27 +2,11 @@
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
-import { pipeline } from 'node:stream/promises';
+import { attachmentName, receiveAttachment } from './attachments.mjs';
 import { check, checksum, field, hash, isSlug, source } from './workspace.mjs';
 import { status } from './production.mjs';
 
 export const exportKey = (slug, row) => hash(slug, row.revision, row.file, row.digest);
-const attachmentTypes = new Set([
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.webp',
-  '.gif',
-  '.mp4',
-  '.mov',
-  '.webm',
-  '.mp3',
-  '.m4a',
-  '.wav',
-  '.srt',
-  '.txt',
-  '.pdf',
-]);
 const assets = (w, key) => w.home + '/edits/' + key;
 const requestFile = (w, id) => w.home + '/requests/edit-' + id + '.json';
 
@@ -48,38 +32,13 @@ function movie(w, db, slug, key) {
   return row;
 }
 
-function attachmentName(value) {
-  const name = field(value, 'attachment name');
-  check(
-    name.length <= 255 && !/[\\/]/.test(name) && attachmentTypes.has(extname(name).toLowerCase()),
-    'Choose an image, video, audio, subtitle, text or PDF file.',
-  );
-  return name;
-}
-
 export async function uploadAttachment(w, db, req) {
   const { slug, key, name } = JSON.parse(decodeURIComponent(req.headers['x-attachment'] || ''));
   movie(w, db, slug, key);
-  const bytes = Number(req.headers['content-length']);
-  check(
-    Number.isSafeInteger(bytes) && bytes > 0 && bytes <= 256 * 1024 * 1024,
-    'Choose an attachment up to 256 MB.',
-  );
-  const space = fs.statfsSync(w.path(w.home));
-  check(space.bavail * space.bsize >= bytes + 64 * 1024 * 1024, 'Free more studio disk space.');
   const original = attachmentName(name);
   const id = randomUUID() + extname(original).toLowerCase();
-  const dir = assets(w, key);
-  w.mkdir(dir);
-  const file = w.path(dir + '/' + id);
-  try {
-    await pipeline(req, fs.createWriteStream(file, { flags: 'wx', mode: 0o600 }));
-    check(fs.statSync(file).size === bytes, 'Incomplete upload. Try again.');
-    return { id, name: original };
-  } catch (error) {
-    fs.rmSync(file, { force: true });
-    throw error;
-  }
+  const uploaded = await receiveAttachment(w, req, assets(w, key), id);
+  return { id: uploaded.name, name: original };
 }
 
 function resolveAttachment(w, key, attachment) {

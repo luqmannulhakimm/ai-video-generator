@@ -364,6 +364,7 @@ export async function openStore(w) {
         platform: b.platform,
         language: b.language,
         voice: voice(b.voice),
+        ...(b.attachmentId ? { attachmentId: b.attachmentId, attachments: b.attachments } : {}),
         character: null,
         styleRef: null,
       });

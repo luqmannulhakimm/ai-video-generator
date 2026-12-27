@@ -3,9 +3,10 @@ import { check, field, hash, media, slugify, source } from './workspace.mjs';
 import { applySettings } from './store.mjs';
 import { directions, describeRules } from './style-profile.mjs';
 import { defaultNarrator } from './online.mjs';
+import { copyAttachments, readAttachments } from './attachments.mjs';
 
 export function start(w, store, input) {
-  const { topic, angle, seconds, duration, styleOverrides, ...overrides } = input;
+  const { topic, angle, seconds, duration, styleOverrides, attachmentId, ...overrides } = input;
   const title = field(topic, 'topic');
   check(!Object.hasOwn(overrides, 'gui'), 'Use settings gui on or off for this studio.');
   if (overrides.style && !Object.hasOwn(overrides, 'styleRef')) overrides.styleRef = null;
@@ -60,10 +61,22 @@ export function start(w, store, input) {
   )
     slug = base + '-' + n;
   const folder = source + '/' + slug;
-  store.register(slug, brief, snapshot);
+  const items = attachmentId == null ? [] : readAttachments(w, attachmentId);
   fs.mkdirSync(w.path(folder));
-  fs.mkdirSync(w.path(media + '/' + slug));
-  w.write(folder + '/project.json', brief);
+  try {
+    if (items.length) {
+      const attachments = copyAttachments(w, slug, items);
+      Object.assign(brief, { attachmentId, attachments });
+      Object.assign(snapshot, { attachmentId, attachments });
+    }
+    store.register(slug, brief, snapshot);
+    w.write(folder + '/project.json', brief);
+    fs.mkdirSync(w.path(media + '/' + slug));
+  } catch (error) {
+    // This invocation exclusively created the source directory. Never remove a prior project.
+    fs.rmSync(w.path(folder), { recursive: true, force: true });
+    throw error;
+  }
   return { slug, folder, brief, config: snapshot, styleGuide, stage: 'draft-script' };
 }
 

@@ -502,6 +502,120 @@ body[data-page='overview'] #shell {
   color: #bdc7e1;
   opacity: 1;
 }
+#compose.dropping {
+  border-color: var(--link);
+  background: #203567;
+  box-shadow: 0 0 0 4px #6197ff38;
+}
+#compose #pick-files {
+  display: none;
+}
+.attach-row,
+.attach-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.attach-row {
+  color: var(--sub);
+  font-size: 13px;
+  margin-top: 6px;
+}
+.attach-row [role=status],
+.attach-chip span,
+.attach-chip b {
+  display: block;
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.attach-row button,
+.attach-chip button {
+  min-height: 36px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--link);
+  padding-inline: 9px;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.attach-row .add-files {
+  color: #dbe7ff;
+  background: #9cbaff0c;
+  border-color: #7086b066;
+  border-radius: 20px;
+  padding-inline: 13px;
+}
+.attach-row [data-file=folder] {
+  margin-left: auto;
+}
+.attach-row button:hover,
+.attach-chip button:hover {
+  color: white;
+  background: #8dadff1c;
+}
+.attach-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 218px), 1fr));
+  gap: 9px;
+  margin-top: 12px;
+}
+.attach-chip {
+  background: #0c1325aa;
+  border: 1px solid #405274;
+  border-radius: 13px;
+  padding-right: 4px;
+  gap: 2px;
+}
+.attach-chip button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  min-width: 0;
+  text-align: left;
+  padding: 7px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.attach-chip b {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.attach-chip .attach-thumb {
+  flex: 0 0 40px;
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  height: 40px;
+  border-radius: 7px;
+  color: var(--link);
+}
+.attach-thumb :is(img, video) {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+}
+.attach-preview :is(img, video, audio) {
+  width: 100%;
+  max-height: 60dvh;
+  object-fit: contain;
+  border-radius: 14px;
+}
+.modalHead h2 {
+  overflow-wrap: anywhere;
+}
+.project-attachments {
+  margin-block: 20px;
+}
+.project-attachments .row {
+  flex-wrap: wrap;
+}
+#compose button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .prompt-tools {
   display: grid;
   grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr) minmax(0, 1.06fr) auto;

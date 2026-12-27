@@ -137,6 +137,14 @@ Hover over a sidebar icon or focus it with the keyboard to see its label. On sma
 
 Open your studio folder in an AI agent that supports this skill and paste the copied prompt into the chat. The three choices in the prompt apply to that video only. To change defaults for future projects, use **Visual style**, **Voice & audio** or **Settings**. Existing projects keep their snapshots. Reload the dashboard after changes from chat. When you switch studios, open the new folder in your AI agent as well.
 
+## Attach files to a new video
+
+1. In **Overview**, click **Attach files** under the topic. You can also drop files onto the prompt or paste an image. Select a filename to preview supported media or download a copy. Use **Open folder** to find the local files.
+2. Describe how to use them, then select **Copy prompt**. Paste the prompt into your AI agent with the same studio open. The prompt includes local paths and a reference ID. Only share it with a trusted agent.
+3. When the agent starts the project, the studio copies the selected files to `studio/src/videos/<project>/attachments/`. Repeated names get a number. Open **Project history**, select the project and look under **Attachments**. For an exported video, select **Project files** in the editor first.
+
+Attach up to 10 images, videos, audio files or documents per prompt, up to 256 MB each. Documents can be PDF, DOCX, TXT, Markdown or SRT. Until the project starts, files are kept in `studio/attachments/<draft>/`. The same browser and localhost address remember the attached draft across reloads. Removing a file from a draft leaves its local copy available to earlier prompts. Changes to a file after copying require a fresh prompt.
+
 ## Edit an exported video
 
 1. Select a video in **Recent exports** or **Project history**. Use **Project files** for downloads, other available cuts and the output folder.
@@ -207,7 +215,8 @@ Video Studio/
 │   ├── backups/
 │   └── work/
 ├── studio/
-│   ├── src/videos/<project>/
+│   ├── attachments/<draft>/
+│   ├── src/videos/<project>/attachments/
 │   └── public/videos/<project>/
 └── output/
     └── Video title/

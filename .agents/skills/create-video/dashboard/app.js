@@ -1,6 +1,7 @@
 import { icon as i, mark } from './icons.js';
 import { createTraining, savedChoices, styleSummary } from './training.js';
 import { mountEditor } from './editor.js';
+import { createAttachments } from './attachments.js';
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) =>
@@ -131,8 +132,9 @@ function head(title, desc = '', action = '') {
   );
 }
 const platforms = ['TikTok 9:16', 'YouTube 16:9', 'Reels 9:16', 'Shorts 9:16'];
-// Keep unfinished prompts in this tab. Only the settings pages change studio defaults.
+// Only drafts with attachments persist across reloads. Settings remain separate.
 const draft = {};
+const attachments = createAttachments({ api, draft, esc, modal, toast, perform });
 const training = createTraining({
   $,
   $$,
@@ -187,6 +189,8 @@ function composer() {
     <h1 id="question">What’s your <span>video</span> about?</h1>
     <form id="compose">
       <textarea name="topic" rows="2" aria-labelledby="question" placeholder="${example}" maxlength="2000" required>${esc(draft.topic)}</textarea>
+      <input id="pick-files" type="file" multiple hidden>
+      <div id="compose-files"></div>
       <div class="prompt-tools">
         ${select('Visual style', 'style', selected, [...choices(s.style, styles), ...saved, ['my-styles', 'Manage my styles…']], { icon: 'video' })}
         ${select('Platform', 'platform', draft.platform ?? s.platform, choices(s.platform, platforms), { icon: 'mobile' })}
@@ -381,6 +385,7 @@ function detail(p, movie) {
               : ''),
         )
         .join('') +
+      attachments.details(p) +
       '<div class="controls">' +
       (movie?.folder ? button('Show in folder', 'folder:' + p.slug, 'folder') : '') +
       button(
@@ -533,7 +538,10 @@ document.addEventListener('click', (event) => {
 });
 document.addEventListener('input', ({ target }) => {
   if (target.id === 'filter') applyFilter();
-  if (target.form?.id === 'compose' && target.name === 'topic') draft.topic = target.value;
+  if (target.form?.id === 'compose' && target.name === 'topic') {
+    draft.topic = target.value;
+    attachments.changed();
+  }
   if (target.matches('.picker input[role=combobox]')) {
     setChoice(target, target.value);
     openChoices(target, target.value.trim().toLowerCase());
@@ -957,6 +965,7 @@ function note(id) {
 async function load() {
   data = await api();
   s = data.settings;
+  await attachments.restore(data);
   await training.prepare(data, route());
   if (dialog.open) {
     document.body.appendChild($('#toast'));
@@ -1016,6 +1025,7 @@ function render() {
     memory,
     training: training.view,
   }[page]();
+  if (page === 'overview') attachments.bind(data);
   if (page === 'history') applyFilter();
 }
 function search() {
@@ -1160,6 +1170,8 @@ async function act(action) {
       await api({ action: 'reveal', folder: cut?.folder ?? p?.folder });
       return;
     }
+    case 'show-attachments':
+      return api({ action: op, slug: p.slug });
     case 'project': {
       const movie = movieFor(p);
       if (!movie) return detail(p);
@@ -1254,7 +1266,8 @@ async function send(form) {
   for (const box of form.querySelectorAll('[type=checkbox]')) v[box.name] = box.checked;
   const id = form.dataset.id;
   if (form.id === 'compose') {
-    if (!v.topic) {
+    const references = await attachments.prompt();
+    if (!v.topic && !references) {
       form.elements.topic.focus();
       throw Error('Enter a topic for your video.');
     }
@@ -1262,13 +1275,16 @@ async function send(form) {
     const voice = online?.voice.name ?? narrators().get(v.narrator);
     return copy(
       [
-        '$create-video Create a video about ' + v.topic,
+        v.topic
+          ? '$create-video Create a video about ' + v.topic
+          : '$create-video Review my attachments and ask me for the video topic before starting.',
         v.style.startsWith('saved:')
           ? 'Use saved style [' + v.style.slice(6) + ']'
           : 'Visual style: ' + v.style,
         'Platform: ' + v.platform,
         'Language: ' + (online?.language ?? languageLabel()),
         v.narrator && voice ? 'Narrator: ' + voice : '',
+        references,
       ]
         .filter(Boolean)
         .join('\n'),
@@ -1389,6 +1405,7 @@ document.addEventListener('submit', (e) => {
 });
 document.addEventListener('change', (e) => {
   if (e.target.form?.id === 'compose') {
+    if (!e.target.name) return;
     if (e.target.name === 'style') {
       if (e.target.value === 'my-styles') {
         location.hash = 'training';
@@ -1399,6 +1416,7 @@ document.addEventListener('change', (e) => {
       label.hidden = !label.textContent;
     }
     draft[e.target.name] = e.target.value;
+    attachments.changed();
     return;
   }
   if (e.target.closest('.training')) return;
