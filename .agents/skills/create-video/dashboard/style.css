@@ -616,6 +616,46 @@ body[data-page='overview'] #shell {
   opacity: 0.55;
   cursor: default;
 }
+.prompt-extras {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 14px;
+  margin-top: 6px;
+}
+#compose-files {
+  display: contents;
+}
+.prompt-extras .attach-row {
+  margin-top: 0;
+}
+.prompt-extras .attach-grid {
+  grid-column: 1/-1;
+}
+.prompt-extras > :last-child {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.prompt-extras .picker {
+  width: clamp(235px, 24vw, 305px);
+  margin: 0;
+}
+.prompt-extras .picker [role='combobox'] {
+  border-color: #637392;
+  background: #0a112044;
+  min-height: 38px;
+  gap: 9px;
+  padding-right: 32px;
+}
+.prompt-extras .picker [role='combobox'] svg {
+  width: 20px;
+}
+.prompt-extras .picker .caret {
+  right: 9px;
+}
 .prompt-tools {
   display: grid;
   grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr) minmax(0, 1.06fr) auto;
@@ -1252,12 +1292,18 @@ label textarea {
 .empty button {
   margin: 20px 4px 0;
 }
-.actor img,
+.actor img {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+  object-fit: contain;
+  border-radius: 14px;
+  margin-bottom: 18px;
+}
 .avatar {
   width: 72px;
   height: 72px;
   border-radius: 21px;
-  object-fit: cover;
   margin-bottom: 18px;
 }
 .avatar {
@@ -1505,6 +1551,22 @@ body.setup main {
   }
 }
 @media (max-width: 800px) {
+  .prompt-extras {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .prompt-extras > :last-child {
+    grid-column: auto;
+    grid-row: auto;
+    margin-top: 14px;
+  }
+  .prompt-extras .picker {
+    flex: 1;
+    min-width: 0;
+  }
+  .prompt-extras .picker [role='listbox'] {
+    left: auto;
+    min-width: max(100%, min(240px, calc(100vw - 72px)));
+  }
   .posters {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

@@ -196,12 +196,12 @@ export async function openStore(w) {
     return JSON.parse(data.value);
   }
   // The interface belongs to the studio, never to a video or its revisions.
-  function snapshot({ gui, ...config }, overrides) {
+  function snapshot({ gui, ...config }, overrides, characterVersion) {
     const profile = config.styleRef ? resolveStyle(get, config.styleRef, overrides) : null;
     check(profile || !overrides, 'Select a saved style before applying overrides.');
     return {
       ...config,
-      actor: character(config.character),
+      actor: character(config.character, characterVersion),
       preferences: list('preferences'),
       ...(profile ? { styleProfile: profile } : {}),
     };

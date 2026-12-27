@@ -420,6 +420,25 @@ test('character snapshots and per-video choices stay separate from studio defaul
   assert.equal(call('characters ' + p.id + ' 1').version, 1);
 });
 
+test('a copied cast can pin a specific version or bypass the current studio default', (t) => {
+  const { call, start } = harness(t);
+  call('setup', { voice: fixture });
+  call('characters save', { name: 'Host', appearance: 'Blue', makeDefault: true });
+  const actor = call('characters save', { name: 'None', appearance: 'Green' });
+  call('characters save', { ...actor, appearance: 'Gold' });
+  const cast = (options) => call('project ' + start('approval', options).slug).actor;
+  assert.deepEqual(cast({ character: actor.id, characterVersion: 1 }), actor);
+  assert.equal(cast({ character: actor.id }).appearance, 'Gold');
+  assert.equal(cast({ character: null }), null);
+  assert.equal(cast({}).name, 'Host');
+  const input = { topic: 'Bad cast', mode: 'approval', seconds: 5 };
+  for (const bad of [{ characterVersion: 1 }, { character: null, characterVersion: 1 },
+    { character: actor.id, characterVersion: 0 }, { character: actor.id, characterVersion: '1' }])
+    assert.match(call('start', { ...input, ...bad }, true), /characterVersion/);
+  assert.match(call('start', { ...input, character: actor.id, characterVersion: 3 }, true), /version missing/);
+  assert.equal(call('settings').character, 'host');
+});
+
 test('manual review rejects stale versions, bypass attempts and edits to generated boards', (t) => {
   const { call, start, write } = harness(t);
   call('setup', { voice: fixture });

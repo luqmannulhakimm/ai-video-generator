@@ -47,7 +47,7 @@ export function createAttachments({ api, draft, esc, modal, toast, perform }) {
       items = await api({ action: 'draft-files', batch: saved.batch, names: saved.names });
       batch = saved.batch;
       copied = saved.copied;
-      for (const key of ['topic', 'style', 'platform', 'narrator'])
+      for (const key of ['topic', 'style', 'platform', 'narrator', 'character'])
         if (typeof saved.draft?.[key] === 'string') draft[key] = saved.draft[key];
     } catch {
       toast('Could not reopen the attachments. Check your local files before copying.', true);

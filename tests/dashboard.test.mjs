@@ -122,6 +122,7 @@ test('installed dashboard shares local settings, memory, projects and range play
       await page.getByRole('button', { name: 'Copy prompt' }).click();
       const prompt = await page.evaluate(() => window.copiedPrompt);
       assert.match(prompt, /Language: Malay \(Malaysia\)\nNarrator: Osman \(Oropus\)/);
+      assert.match(prompt, /Character: Studio default/);
       assert.equal((await state()).settings.language, 'English');
       await page.goto(url + '#voice');
       await choose('browserVoice', /Yasmin.*BM/);
@@ -152,6 +153,43 @@ test('installed dashboard shares local settings, memory, projects and range play
   assert.equal(cli('ideas')[0].topic, 'A short film');
   await save({ action: 'actor', actor: { name: 'Test', appearance: 'Blue', makeDefault: true } });
   assert.equal(cli('settings').character, 'test');
+  if (process.env.STUDIO_BROWSER_TESTS === '1') {
+    await t.test('Overview can cast a saved character or skip a default for one prompt', async (ui) => {
+      await save({ action: 'actor', actor: { name: 'None', appearance: 'Red hat' } });
+      const { chromium } = createRequire(import.meta.url)('playwright');
+      const browser = await chromium.launch({ channel: 'chrome', headless: true });
+      ui.after(() => browser.close());
+      const page = await browser.newPage();
+      page.setDefaultTimeout(6000);
+      await page.addInitScript(() => {
+        navigator.clipboard.writeText = async (text) => { window.copiedPrompt = text; };
+      });
+      await page.goto(url);
+      const picker = page.getByRole('combobox', { name: 'Character' });
+      const choose = async (name) => {
+        await picker.click();
+        await page.getByRole('option', { name, exact: true }).click();
+      };
+      const copy = async () => {
+        await page.getByRole('button', { name: 'Copy prompt' }).click();
+        return page.evaluate(() => window.copiedPrompt);
+      };
+      await page.locator('#compose textarea').fill('Kisah topi');
+      assert.equal(await picker.innerText(), 'Studio default · Test');
+      assert.match(await copy(), /Character: Studio default/);
+      await choose('No character');
+      assert.match(await copy(), /Character: None \(no on-screen characters\)/);
+      await choose('None · v1');
+      assert.match(await copy(), /Use saved character \[none@1\] None/);
+      await choose('Manage characters…');
+      await page.locator('.actor').filter({ hasText: 'Blue' }).getByText('Use in prompt').click();
+      assert.equal(await picker.innerText(), 'Test · v1');
+      assert.match(await copy(), /Kisah topi[\s\S]*Use saved character \[test@1\] Test/);
+      await choose('Studio default · Test');
+      assert.match(await copy(), /Character: Studio default/);
+      assert.equal(cli('settings').character, 'test');
+    });
+  }
   rmSync(join(root, 'My videos'), { recursive: true });
   await save({ action: 'setup' });
   assert.ok(existsSync(join(root, 'My videos')));

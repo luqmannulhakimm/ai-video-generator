@@ -6,8 +6,13 @@ import { defaultNarrator } from './online.mjs';
 import { copyAttachments, readAttachments } from './attachments.mjs';
 
 export function start(w, store, input) {
-  const { topic, angle, seconds, duration, styleOverrides, attachmentId, ...overrides } = input;
+  const { topic, angle, seconds, duration, styleOverrides, characterVersion, attachmentId, ...overrides } = input;
   const title = field(topic, 'topic');
+  if (characterVersion !== undefined)
+    check(
+      overrides.character && Number.isSafeInteger(characterVersion) && characterVersion > 0,
+      'Provide a character ID and a positive integer characterVersion.',
+    );
   check(!Object.hasOwn(overrides, 'gui'), 'Use settings gui on or off for this studio.');
   if (overrides.style && !Object.hasOwn(overrides, 'styleRef')) overrides.styleRef = null;
   const config = applySettings(store.settings(), overrides, w);
@@ -49,7 +54,7 @@ export function start(w, store, input) {
   };
   config.duration = typeof choice === 'number' ? choice : choice === 'best' ? 'best' : length;
   const base = slugify(title),
-    snapshot = store.snapshot(config, styleOverrides);
+    snapshot = store.snapshot(config, styleOverrides, characterVersion);
   const styleGuide = directions(snapshot, length);
   let slug = base;
   for (

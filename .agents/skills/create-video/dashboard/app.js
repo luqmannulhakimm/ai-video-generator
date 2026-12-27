@@ -169,6 +169,29 @@ function narrators() {
 function languageLabel() {
   return data.onlineVoices.some((voice) => voice.locale === 'ms-MY') ? 'Malay (Malaysia)' : s.language;
 }
+function characterPicker() {
+  const current = data.actors.find((a) => a.id === s.character);
+  // Character IDs are slugs, so even characters named "None" or "Default" remain selectable.
+  const options = [
+    ['', 'Studio default · ' + (current?.name ?? 'None')],
+    ['@none', 'No character'],
+    ...data.actors.map((a) => {
+      const duplicate = data.actors.some((b) => b.id !== a.id && b.name === a.name);
+      return [a.id, a.name + (duplicate ? ' · ' + a.id : '') + ' · v' + a.version];
+    }),
+    ['@manage', 'Manage characters…'],
+  ];
+  const selected = draft.character ?? '';
+  if (!options.some(([id]) => id === selected)) options.unshift([selected, 'Character unavailable']);
+  return select('Character', 'character', selected, options, { icon: 'characters' });
+}
+function characterPrompt(id) {
+  if (!id) return 'Character: Studio default';
+  if (id === '@none') return 'Character: None (no on-screen characters)';
+  const actor = data.actors.find((a) => a.id === id);
+  if (!actor) throw Error('Choose an available character before copying.');
+  return 'Use saved character [' + actor.id + '@' + actor.version + '] ' + actor.name.replace(/\s+/g, ' ');
+}
 function composer() {
   const example =
     languageLabel() === 'Malay (Malaysia)'
@@ -190,7 +213,10 @@ function composer() {
     <form id="compose">
       <textarea name="topic" rows="2" aria-labelledby="question" placeholder="${example}" maxlength="2000" required>${esc(draft.topic)}</textarea>
       <input id="pick-files" type="file" multiple hidden>
-      <div id="compose-files"></div>
+      <div class="prompt-extras">
+        <div id="compose-files"></div>
+        ${characterPicker()}
+      </div>
       <div class="prompt-tools">
         ${select('Visual style', 'style', selected, [...choices(s.style, styles), ...saved, ['my-styles', 'Manage my styles…']], { icon: 'video' })}
         ${select('Platform', 'platform', draft.platform ?? s.platform, choices(s.platform, platforms), { icon: 'mobile' })}
@@ -840,7 +866,8 @@ function characters() {
             (a) =>
               '<section class="card actor">' +
               (a.portrait
-                ? '<img alt="" src="' + esc(a.portrait) + '">'
+                ? '<a href="' + esc(a.portrait) + '" target="_blank" rel="noopener"><img alt="' +
+                  esc(a.name) + ' reference" src="' + esc(a.portrait) + '"></a>'
                 : '<div class="avatar">' + esc(a.name[0]) + '</div>') +
               '<small>Version ' +
               esc(a.version) +
@@ -850,6 +877,7 @@ function characters() {
               '</h2><p>' +
               esc(a.appearance) +
               '</p><div class="controls">' +
+              button('Use in prompt', 'cast:' + a.id, '', 'accent') +
               button('Edit', 'actor:' + a.id, 'edit') +
               button(a.id === s.character ? 'Remove default' : 'Set default', 'default:' + a.id) +
               '</div></section>',
@@ -1214,6 +1242,11 @@ async function act(action) {
       break;
     case 'actor':
       return actor(id);
+    case 'cast':
+      draft.character = id;
+      attachments.changed();
+      location.hash = 'overview';
+      return;
     case 'default':
       await patch({ character: s.character === id ? null : id });
       break;
@@ -1266,6 +1299,7 @@ async function send(form) {
   for (const box of form.querySelectorAll('[type=checkbox]')) v[box.name] = box.checked;
   const id = form.dataset.id;
   if (form.id === 'compose') {
+    const character = characterPrompt(v.character);
     const references = await attachments.prompt();
     if (!v.topic && !references) {
       form.elements.topic.focus();
@@ -1284,6 +1318,7 @@ async function send(form) {
         'Platform: ' + v.platform,
         'Language: ' + (online?.language ?? languageLabel()),
         v.narrator && voice ? 'Narrator: ' + voice : '',
+        character,
         references,
       ]
         .filter(Boolean)
@@ -1406,6 +1441,10 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('change', (e) => {
   if (e.target.form?.id === 'compose') {
     if (!e.target.name) return;
+    if (e.target.name === 'character' && e.target.value === '@manage') {
+      location.hash = 'characters';
+      return;
+    }
     if (e.target.name === 'style') {
       if (e.target.value === 'my-styles') {
         location.hash = 'training';

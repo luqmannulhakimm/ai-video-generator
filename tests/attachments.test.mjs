@@ -110,6 +110,7 @@ test('attach, restore and copy references in the composer, then reopen project f
   skip: process.env.STUDIO_BROWSER_TESTS !== '1',
 }, async (t) => {
   const { cli, url } = await studio(t);
+  cli('characters save', { name: 'Bang Tap', appearance: 'Malayan tapir' });
   const { chromium } = createRequire(import.meta.url)('playwright');
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   t.after(() => browser.close());
@@ -135,6 +136,8 @@ test('attach, restore and copy references in the composer, then reopen project f
   assert.match(await page.evaluate(() => window.promptText), /ask me for the video topic/);
   const topic = page.locator('#compose textarea');
   await topic.fill('Pantai Malaysia');
+  await page.getByRole('combobox', { name: 'Character' }).click();
+  await page.getByRole('option', { name: 'Bang Tap · v1' }).click();
   for (const [event, name] of [['paste', 'Foto.jpg'], ['drop', 'Pantai.mp4']]) {
     await topic.evaluate((field, { event, name }) => {
       const files = new DataTransfer();
@@ -157,6 +160,7 @@ test('attach, restore and copy references in the composer, then reopen project f
   await button('Copy prompt').click();
   await page.waitForFunction(() => window.promptText);
   const prompt = await page.evaluate(() => window.promptText);
+  assert.match(prompt, /Use saved character \[bang-tap@1\] Bang Tap/);
   assert.ok(prompt.includes('Logo.png') && prompt.includes('Pantai.mp4') && !prompt.includes('Brief.pdf'));
   const attachmentId = /"attachmentId":"([a-f0-9]+)"/.exec(prompt)[1];
   cli('start', { topic: 'Pantai Malaysia', seconds: 5, mode: 'approval', attachmentId });

@@ -124,7 +124,7 @@ For a foreground dashboard run `node dashboard.mjs --root "../Video Studio" --op
 
 | Page | Controls |
 | --- | --- |
-| Overview | Enter a topic, pick a visual style, platform and narrator, then select **Copy prompt**. Browse recent exports and unfinished projects below. |
+| Overview | Enter a topic, choose a character, visual style, platform and narrator, then select **Copy prompt**. Browse recent exports and unfinished projects below. |
 | Project history | Search, filter, open an export in the video editor or resume a work in progress |
 | Video editor | Click or draw on a video, manage timestamped notes, attach references, copy an edit prompt and download project files |
 | Characters | Save appearance and image references, edit versions and select a default |
@@ -136,7 +136,9 @@ For a foreground dashboard run `node dashboard.mjs --root "../Video Studio" --op
 
 Hover over a sidebar icon or focus it with the keyboard to see its label. On smaller screens, use **More** in the bottom bar for the full menu. Use **Ctrl+K** or **⌘K** to find a project.
 
-Open your studio folder in an AI agent that supports this skill and paste the copied prompt into the chat. The three choices in the prompt apply to that video only. To change defaults for future projects, use **Visual style**, **Voice & audio** or **Settings**. Existing projects keep their snapshots. Reload the dashboard after changes from chat. When you switch studios, open the new folder in your AI agent as well.
+Open your studio folder in an AI agent that supports this skill and paste the copied prompt into the chat. Choices in the prompt apply to that video only. To change defaults for future projects, use **Characters**, **Visual style**, **Voice & audio** or **Settings**. Existing projects keep their snapshots. Reload the dashboard after changes from chat. When you switch studios, open the new folder in your AI agent as well.
+
+In **Overview → Character**, choose **Studio default** to use the default at project creation, **No character** to leave the cast empty even when a default exists, or a saved character to pin the version shown when you copy the prompt. You can also select **Use in prompt** on a character card to bring that character into the current draft. The narrator stays independent.
 
 ## Attach files to a new video
 
