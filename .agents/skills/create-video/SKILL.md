@@ -1,6 +1,6 @@
 ---
 name: create-video
-description: "AI Video Generator for Codex. Create, resume or edit videos from timecoded notes and attachments, train reusable video styles from reference clips, find topics, narrate with ElevenLabs or online voices and export MP4s with subtitles. Manage My styles and the studio in chat, CLI or an optional localhost dashboard. Update with $create-video update."
+description: "AI Video Generator for Codex. Open the localhost dashboard with $create-video start. Create, resume or edit videos from timecoded notes and attachments, train reusable video styles from reference clips, find topics, narrate with ElevenLabs or online voices and export MP4s with subtitles. Manage My styles and the studio in chat or CLI. Update with $create-video update."
 ---
 
 # AI Video Generator
@@ -32,8 +32,9 @@ Chat is the default, including in Codex CLI. Only the following routes may launc
 
 - **settings online-voice** runs `studio settings online-voice` to list the speakers and languages. With a speaker name, run `studio settings online-voice SPEAKER` and verify with `studio check`. This selects online narration and the matching video language for future videos. Keep single-video choices in the start request.
 - **GUI on** or **settings gui on** runs `studio settings gui on`, then `studio home` to open it where a desktop is available. **GUI off** or **settings gui off** runs `studio settings gui off` directly. This stops the studio’s dashboard and saves chat as the default. Report the result. For **settings gui** show the saved state and `studio menu gui`.
+- **$create-video start** runs `studio home --gui` once to open or reuse this studio’s localhost dashboard. Match `start` only as a standalone command, ignoring case and surrounding whitespace. Keep the GUI preference unchanged. Return the exact clickable URL and stop without a menu or video creation. If launch fails, report the warning and offer the returned chat choices. Reserve `studio start --input FILE` for video projects.
 - **AI Video Generator**, **$create-video** alone or **Menu** runs `studio home`. **CLI**, **--cli** or **chat only** adds `--cli` for this interaction and its submenus. Keep the saved preference. Summarize platform, video language, duration, narrator and unfinished work. Include a clickable link if a dashboard URL was returned. Ask **What would you like to do?** with the returned `choices`. Do not start a sample.
-- **Open dashboard (localhost)**, **dashboard**, **localhost** or **--gui** runs `studio home --gui` once, optionally with the requested page. Give the returned clickable URL. This leaves the preference unchanged.
+- **Open dashboard (localhost)**, **dashboard**, **localhost** and **--gui** follow the same route as **$create-video start**, optionally with the requested page.
 - For browsing setup, settings, style, voice, characters, memory or history, follow the [page and chat routes](references/setup.md). If the result is `dashboard`, link its exact URL and stop after opening the requested page. Refresh `studio check` after changes. If it is `chat`, use the corresponding submenu and commands. On a launch failure mention the warning briefly and continue in chat. Studio management never requires a browser.
 
 Use an interactive picker if available, otherwise number the choices. Ask one question at a time and wait for a real answer. Accept free text, numbers from the last menu, Back, Menu, Cancel and Resume. Never infer consent from a highlighted option or elapsed time. Cancellation preserves drafts. Use explicit instructions for this video, then its saved snapshot, then studio defaults.

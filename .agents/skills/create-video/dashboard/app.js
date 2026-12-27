@@ -1146,7 +1146,7 @@ async function act(action) {
       );
     case 'stopNow':
       await api({ action: 'stop' });
-      return showStopped('Send $create-video dashboard to your AI agent to reopen the dashboard.');
+      return showStopped('Send $create-video start to your AI agent to reopen the dashboard.');
     case 'switch':
       return modal(
         'Switch studio',
@@ -1370,7 +1370,7 @@ async function send(form) {
     if (v.language || changedVoice) delete draft.narrator;
     if (v.gui === false)
       return showStopped(
-        'Settings saved. Use $create-video for chat or $create-video dashboard to reopen the dashboard.',
+        'Settings saved. Use $create-video for chat or $create-video start to reopen the dashboard.',
       );
   }
   await load();

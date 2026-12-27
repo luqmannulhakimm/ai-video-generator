@@ -37,7 +37,8 @@ function install() {
       { stdio: 'inherit' },
     );
   }
-  console.log('Open your studio folder in a new Codex session and type $create-video.');
+  console.log('Open your studio folder in a new Codex session.');
+  console.log('Type $create-video start for the dashboard or $create-video cli for chat.');
 }
 try {
   install();

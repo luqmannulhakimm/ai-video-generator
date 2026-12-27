@@ -394,5 +394,13 @@ test(
       opened.url,
       opened.url + '#history',
     ]);
+
+    // The skill's start shortcut explicitly opens the dashboard even with GUI startup off.
+    const shortcut = cli('home', '--gui');
+    assert.equal(shortcut.interface, 'dashboard');
+    assert.equal(readFileSync(log, 'utf8').trim().split('\n').at(-1), shortcut.url);
+    assert.equal(cli('home', '--gui').url, shortcut.url);
+    assert.equal(cli('settings', 'gui').gui, false);
+    assert.deepEqual(cli('history'), []);
   },
 );

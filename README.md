@@ -55,13 +55,13 @@ Do not report success until all required checks have passed.
 
 ### You're ready!
 
-Once installation is complete, open your **Video Studio** folder in a new Codex session and type
+Once installation is complete, open your **Video Studio** folder in a new Codex session. Select **Create Video** and send its suggested prompt, or type
 
 ```text
-$create-video
+$create-video start
 ```
 
-That's it. Start creating your first video!
+This opens your local dashboard and gives you a link. For the chat menu, type `$create-video cli`.
 
 > **Note** · You'll need Codex with skill support, local terminal access and an internet connection. Your computer may ask for permission to install software.
 
@@ -85,6 +85,7 @@ node install.mjs --root "../Video Studio"
 
 | Prompt | Result |
 | --- | --- |
+| `$create-video start` | Open the local dashboard or reuse the running server. Keeps your startup preference and projects unchanged. |
 | `$create-video` | Create or resume a video, browse projects, manage characters, memory and settings, or open localhost. |
 | `$create-video update` | Check GitHub and install the latest skill in chat. |
 | `$create-video update --check` | Check for an update without installing it. |
@@ -101,7 +102,7 @@ node install.mjs --root "../Video Studio"
 | `$create-video Why do stars twinkle? 30 seconds, Approval` | Review the script and storyboard before production. |
 | `$create-video Make a 45-second video about eclipses, Persistence` | Continue through export without creative approval pauses. |
 | `$create-video Resume my eclipse project` | Continue from the last valid checkpoint. |
-| `$create-video dashboard` or `$create-video localhost` | Open the local dashboard once without changing the saved preference. |
+| `$create-video dashboard` or `$create-video localhost` | Other ways to open the same dashboard as `$create-video start`. |
 | `$create-video dashboard training` | Open My styles on localhost. |
 | `$create-video list my styles` | Browse versioned styles in your current studio. |
 | `$create-video create style "Science explainer" from "clips/demo.mp4"` | Create a training draft in chat or CLI. |

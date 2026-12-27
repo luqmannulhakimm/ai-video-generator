@@ -85,7 +85,8 @@ test('the checkout and installed package use a single create-video entry point a
   const checkCommand = () => {
     assert.match(read(join(dest, 'SKILL.md')), /^---\r?\nname: create-video\r?\n/);
     assert.match(read(join(dest, 'SKILL.md')), /\]\(references\/production.md\)/);
-    assert.match(read(join(dest, 'agents/openai.yaml')), /\$create-video/);
+    assert.match(read(join(dest, 'agents/openai.yaml')), /default_prompt: "\$create-video start"/);
+    assert.match(read(join(dest, 'SKILL.md')), /\$create-video start.*`studio home --gui`/);
     assert.equal(fs.existsSync(join(dest, 'references/SKILL.md')), false);
     assert.match(read(join(dest, 'dashboard/app.js')), /\$create-video update/);
     assert.equal(invoke(dest, ['update']).status, 'current');
