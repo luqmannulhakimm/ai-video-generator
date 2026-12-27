@@ -1,15 +1,15 @@
 import fs from 'node:fs';
 import { check, field, hash, media, slugify, source } from './workspace.mjs';
-import { validate } from './store.mjs';
+import { applySettings } from './store.mjs';
 import { directions, describeRules } from './style-profile.mjs';
-import { defaultNarrator, onlineVoices } from './online.mjs';
+import { defaultNarrator } from './online.mjs';
 
 export function start(w, store, input) {
-  const { topic, angle, seconds, duration, browserVoice, styleOverrides, ...overrides } = input;
+  const { topic, angle, seconds, duration, styleOverrides, ...overrides } = input;
   const title = field(topic, 'topic');
   check(!Object.hasOwn(overrides, 'gui'), 'Use settings gui on or off for this studio.');
   if (overrides.style && !Object.hasOwn(overrides, 'styleRef')) overrides.styleRef = null;
-  const config = validate({ ...store.settings(), ...overrides }, w);
+  const config = applySettings(store.settings(), overrides, w);
   check(config.mode !== 'ask', 'Choose approval or persistence.');
   // An explicit recording or narrator for this video takes priority over studio defaults.
   check(
@@ -17,14 +17,11 @@ export function start(w, store, input) {
     'Use browserVoice for a browser narrator.',
   );
   if (overrides.voice && !overrides.voiceSource) config.voiceSource = 'auto';
-  if (browserVoice != null) {
+  if (overrides.browserVoice != null) {
     check(!overrides.voice && overrides.voiceSource !== 'elevenlabs', 'Choose only one narrator.');
     config.voiceSource = 'browser';
-    const speaker = field(browserVoice, 'browserVoice').toLowerCase();
-    config.voice = onlineVoices(config.language).find((v) => v.speaker.toLowerCase() === speaker)?.voice;
-  } else {
-    config.voice = defaultNarrator(config);
   }
+  config.voice = defaultNarrator(config);
   check(config.voice, 'Select a voice matching the video language.');
   if (config.voice.voice_id.startsWith('oropus_')) {
     config.voiceSource = 'browser';

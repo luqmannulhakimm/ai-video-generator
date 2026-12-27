@@ -5,7 +5,7 @@ description: "AI Video Generator for Codex. Create, resume or edit videos from t
 
 # AI Video Generator
 
-Use English for navigation, questions, progress reports and delivery unless the user requests another chat language. Accept prompts in any language. The **video language** is separate. Use the project's language for the title, script, narration, on-screen text, subtitles and social caption. New studios default to English. Never translate an approved script silently.
+Use English for navigation, questions, progress reports and delivery unless the user requests another chat language. Accept prompts in any language. The **video language** is separate. Use the project's language for the title, script, narration, on-screen text, subtitles and social caption. New studios default to Bahasa Melayu (Malaysia) with Osman on Oropus. Respect existing studio settings. Never translate an approved script silently.
 
 ## Entry
 
@@ -30,6 +30,7 @@ For **Video Training**, **My styles**, reference analysis, saved style versions 
 
 Chat is the default, including in Codex CLI. Only the following routes may launch localhost. Handle GUI controls before general settings or dashboard requests.
 
+- **settings online-voice** runs `studio settings online-voice` to list the speakers and languages. With a speaker name, run `studio settings online-voice SPEAKER` and verify with `studio check`. This selects online narration and the matching video language for future videos. Keep single-video choices in the start request.
 - **GUI on** or **settings gui on** runs `studio settings gui on`, then `studio home` to open it where a desktop is available. **GUI off** or **settings gui off** runs `studio settings gui off` directly. This stops the studio’s dashboard and saves chat as the default. Report the result. For **settings gui** show the saved state and `studio menu gui`.
 - **AI Video Generator**, **$create-video** alone or **Menu** runs `studio home`. **CLI**, **--cli** or **chat only** adds `--cli` for this interaction and its submenus. Keep the saved preference. Summarize platform, video language, duration, narrator and unfinished work. Include a clickable link if a dashboard URL was returned. Ask **What would you like to do?** with the returned `choices`. Do not start a sample.
 - **Open dashboard (localhost)**, **dashboard**, **localhost** or **--gui** runs `studio home --gui` once, optionally with the requested page. Give the returned clickable URL. This leaves the preference unchanged.

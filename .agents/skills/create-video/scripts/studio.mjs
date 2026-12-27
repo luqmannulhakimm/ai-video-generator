@@ -19,7 +19,7 @@ import { readEdits } from './edits.mjs';
 import { training } from './training.mjs';
 import { installRuntime, probe } from './runtime.mjs';
 import { attach, attachOnline, begin, generate, requireElevenLabs, verifyAPI } from './narration.mjs';
-import { defaultNarrator, onlinePlan, onlineVoices } from './online.mjs';
+import { defaultNarrator, onlineCatalog, onlinePlan, onlineVoices } from './online.mjs';
 import { mcpSpeech, searchVoices } from './elevenlabs.mjs';
 import { context, makeExport, prepare, publish, saveScene, status } from './production.mjs';
 
@@ -70,7 +70,14 @@ const menus = {
   gui: ['Open dashboard once', 'Enable GUI', 'Disable GUI'],
   style: ['Art direction', 'My styles', 'Brand & colors', 'Font & watermark', 'Closing line'],
   training: ['New style', 'List my styles', 'Review draft', 'Preview style', 'Use style', 'Manage versions'],
-  voice: ['Narration source', 'Choose narrator', 'Verify access', 'Model & tone', 'Music & effects'],
+  voice: [
+    'Narration source',
+    'Online voice & video language',
+    'Choose narrator',
+    'Verify access',
+    'Model & tone',
+    'Music & effects',
+  ],
   characters: ['Create character', 'View or edit', 'Select default', 'Clear default'],
   memory: ['Preferences', 'Saved ideas', 'Export memory', 'Reset category'],
   history: ['All projects', 'Unfinished', 'Exported'],
@@ -242,6 +249,18 @@ async function main() {
       return result;
     }
     if (action === 'settings') {
+      if (key === 'online-voice') {
+        check(!flags.input, 'Use settings online-voice [SPEAKER].');
+        if (!arg) return { browserVoice: store.settings().browserVoice, choices: onlineCatalog };
+        const choice = onlineCatalog.find((v) => v.speaker.toLowerCase() === arg.toLowerCase());
+        check(choice, 'Choose an online voice: ' + onlineCatalog.map((v) => v.speaker).join(', '));
+        const { language, browserVoice, voiceSource } = await configure({
+          language: choice.language,
+          browserVoice: choice.speaker,
+          voiceSource: 'browser',
+        });
+        return { language, browserVoice, voiceSource };
+      }
       if (key === 'voice-source') {
         check(!flags.input, 'Use settings voice-source [auto|elevenlabs|browser].');
         if (!arg) return { voiceSource: store.settings().voiceSource };

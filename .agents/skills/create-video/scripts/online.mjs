@@ -1,23 +1,37 @@
 // Oropus runs in the user's browser. These helpers never transmit a script.
 import { check, hash } from './workspace.mjs';
 
+export const onlineCatalog = [
+  ['Osman', 'ms-MY', 'Malay (Malaysia)', 'Male'],
+  ['Yasmin', 'ms-MY', 'Malay (Malaysia)', 'Female'],
+  ['Aria', 'en-US', 'English', 'Female'],
+  ['Ava', 'en-US', 'English', 'Female'],
+].map(([speaker, locale, language, gender]) => ({
+  speaker,
+  locale,
+  language,
+  gender,
+  url: `https://www.oropus.com/?voice=${locale}-${speaker}Neural#text-to-speech`,
+  voice: { name: speaker + ' (Oropus)', voice_id: 'oropus_' + locale + '_' + speaker },
+}));
+
 export function onlineVoices(language) {
-  const label = language.trim().toLowerCase().replaceAll('_', '-');
+  const label = language.trim().toLowerCase().replaceAll('_', '-').replace(/\s+/g, ' ');
+  const name = label.replace(/ ?\((?:malaysia|bm|ms-my)\)$/, '');
   const malay =
-    /^(?:ms(?:-my)?|bm|malay|malaysian malay)(?: malaysia|\s*\(malaysia\))?$/.test(label);
+    name === 'bahasa malaysia' ||
+    /^(?:ms(?:-my)?|bm|malay|malaysian malay|(?:bahasa )?melayu)(?: malaysia)?$/.test(name);
   const english = /^(?:en(?:-us)?|english)(?:\s*\((?:us|united states)\))?$/.test(label);
   if (!malay && !english) return [];
   const locale = malay ? 'ms-MY' : 'en-US';
-  return (malay ? ['Osman', 'Yasmin'] : ['Aria', 'Ava']).map((speaker) => ({
-    speaker,
-    locale,
-    voice: { name: speaker + ' (Oropus)', voice_id: 'oropus_' + locale + '_' + speaker },
-  }));
+  return onlineCatalog.filter((v) => v.locale === locale);
 }
 
 export function defaultNarrator(settings) {
-  if (settings.voiceSource === 'browser' || (settings.voiceSource === 'auto' && !settings.voice))
-    return onlineVoices(settings.language)[0]?.voice ?? null;
+  if (settings.voiceSource === 'browser' || (settings.voiceSource === 'auto' && !settings.voice)) {
+    const voices = onlineVoices(settings.language);
+    return (voices.find((v) => v.speaker === settings.browserVoice) ?? voices[0])?.voice ?? null;
+  }
   return settings.voice;
 }
 
@@ -43,7 +57,9 @@ export function onlinePlan(ctx, speaker, requestedToken) {
   }
   const choice = speaker
     ? voices.find((v) => v.speaker.toLowerCase() === speaker.toLowerCase())
-    : (voices.find((v) => v.voice.voice_id === config.voice.voice_id) ?? voices[0]);
+    : (voices.find((v) => v.voice.voice_id === config.voice.voice_id) ??
+      voices.find((v) => v.speaker === config.browserVoice) ??
+      voices[0]);
   check(choice, 'Choose a matching narrator: ' + voices.map((v) => v.speaker).join(', '));
   check(
     script.length <= 5000 && !/^\s*---\s*$/m.test(script),
@@ -51,7 +67,6 @@ export function onlinePlan(ctx, speaker, requestedToken) {
   );
   const token = key(choice);
   return {
-    url: 'https://www.oropus.com/#text-to-speech',
     ...choice,
     token,
     changeOfVoice: choice.voice.voice_id !== config.voice.voice_id,

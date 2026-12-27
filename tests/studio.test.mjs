@@ -86,8 +86,9 @@ test('fresh install, explicit root, repair, settings and memory across separate 
   assert.deepEqual(initial.missingFolders, []);
   assert.equal(initial.settings.gui, false);
   assert.equal(call('home', null, false, entry).interface, 'chat');
-  assert.equal(initial.settings.language, 'English');
-  assert.equal(call('check', null, false, entry).narrator.name, 'Aria (Oropus)');
+  assert.equal(initial.settings.language, 'Malay (Malaysia)');
+  assert.equal(initial.settings.browserVoice, 'Osman');
+  assert.equal(call('check', null, false, entry).narrator.name, 'Osman (Oropus)');
   assert.equal(initial.selected, null);
   assert.equal(call('menu mode').choices.length, 2);
   assert.ok(fs.existsSync(join('.create-video/studio.sqlite')));
@@ -161,6 +162,46 @@ test('older storyboard labels preserve approval only while all scenes still matc
 const timed =
   '1\r\n00:00:00,100 --> 00:00:00,750\r\nOne.\r\n\r\n2\r\n00:00:01,050 --> 00:00:01,900\r\nTwo!\r\n';
 
+test('online voice defaults switch language without changing older projects or saved voices', (t) => {
+  const { call, approve, start } = harness(t);
+  const labels = ['BM', 'BM Malaysia', 'ms_MY', 'Bahasa Melayu', 'Bahasa Malaysia', 'Bahasa Melayu (BM)', 'Melayu'];
+  for (const label of labels) {
+    assert.deepEqual(onlineVoices(label).map((v) => v.speaker), ['Osman', 'Yasmin']);
+  }
+  call('setup');
+  const { slug } = approve();
+  const osman = call('online-plan ' + slug);
+  assert.equal(osman.locale, 'ms-MY');
+  assert.equal(osman.url, 'https://www.oropus.com/?voice=ms-MY-OsmanNeural#text-to-speech');
+  call('settings', { language: 'English', voice: fixture });
+  assert.equal(call('setup').settings.browserVoice, 'Aria');
+  assert.equal(call('check').narrator.name, fixture.name);
+  assert.equal(call('settings online-voice').choices.length, 4);
+  call('settings online-voice unknown', null, true);
+  call('settings', { browserVoice: 'Osman' }, true);
+  assert.deepEqual(call('settings online-voice yasmin'), {
+    browserVoice: 'Yasmin',
+    language: 'Malay (Malaysia)',
+    voiceSource: 'browser',
+  });
+  const state = call('check');
+  assert.equal(state.narrator.voice_id, 'oropus_ms-MY_Yasmin');
+  assert.deepEqual(state.settings.voice, fixture);
+  const next = approve();
+  const yasmin = call('online-plan ' + next.slug);
+  assert.equal(yasmin.url, 'https://www.oropus.com/?voice=ms-MY-YasminNeural#text-to-speech');
+  assert.equal(yasmin.changeOfVoice, false);
+  assert.deepEqual(call('online-plan ' + slug), osman);
+  const english = start('approval', { language: 'English' });
+  assert.equal(call('project ' + english.slug).voice.name, 'Aria (Oropus)');
+  call('start', { topic: 'Test', mode: 'approval', seconds: 2, browserVoice: 'Ava' }, true);
+  assert.deepEqual(call('settings'), state.settings);
+  call('settings voice-source auto');
+  assert.equal(call('check').narrator.name, fixture.name);
+  call('settings', { language: 'Indonesian', voiceSource: 'browser' });
+  assert.equal(call('check').narrator, null);
+});
+
 test('browser options follow the approved language and preserve ElevenLabs settings', (t) => {
   const { call, start, approve } = harness(t);
   call('setup', { language: 'Malay (Malaysia)' });
@@ -189,6 +230,7 @@ test('browser options follow the approved language and preserve ElevenLabs setti
   const plan = call('online-plan ' + english.slug);
   assert.equal(plan.locale, 'en-US');
   assert.equal(plan.speaker, 'Ava');
+  assert.equal(plan.url, 'https://www.oropus.com/?voice=en-US-AvaNeural#text-to-speech');
   assert.equal(plan.changeOfVoice, false);
   assert.equal(call('project ' + english.slug).model, null);
   assert.deepEqual(call('settings'), saved);

@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { checksum } from '../.agents/skills/create-video/scripts/workspace.mjs';
@@ -77,14 +78,17 @@ test('installed dashboard shares local settings, memory, projects and range play
   assert.equal((await send({ action: 'setup' }, { 'X-Studio': '' })).status, 404);
   assert.ok(!existsSync(root));
   await save({ action: 'setup' });
-  const { revision, settings } = await state();
-  assert.equal(settings.language, 'English');
+  const { revision, settings, onlineCatalog, narrator } = await state();
+  assert.equal(settings.language, 'Malay (Malaysia)');
+  assert.equal(narrator.name, 'Osman (Oropus)');
+  assert.deepEqual(onlineCatalog.map((v) => v.speaker), ['Osman', 'Yasmin', 'Aria', 'Ava']);
   assert.equal(settings.voice, null);
   await save({
     action: 'settings',
     revision,
     patch: {
       mode: 'approval',
+      language: 'English',
       duration: 38,
       output: 'My videos',
       voice: { name: 'Test', voice_id: 'local_test' },
@@ -94,6 +98,53 @@ test('installed dashboard shares local settings, memory, projects and range play
   assert.equal(cli('settings').duration, 38);
   await save({ action: 'settings', revision: (await state()).revision, patch: { voiceSource: 'browser' } });
   assert.equal((await state()).narrator.name, 'Aria (Oropus)');
+  if (process.env.STUDIO_BROWSER_TESTS === '1') {
+    await t.test('English studios can choose BM for a prompt or save it for new videos', async (ui) => {
+      cli('settings', 'voice-source', 'auto');
+      const { chromium } = createRequire(import.meta.url)('playwright');
+      const browser = await chromium.launch({ channel: 'chrome', headless: true });
+      ui.after(() => browser.close());
+      const page = await browser.newPage();
+      page.setDefaultTimeout(6000);
+      // Keep the test prompt off the system clipboard.
+      await page.addInitScript(() => {
+        navigator.clipboard.writeText = async (text) => {
+          window.copiedPrompt = text;
+        };
+      });
+      const choose = async (key, name) => {
+        await page.locator('#pick-' + key).click();
+        await page.getByRole('option', { name }).click();
+      };
+      await page.goto(url);
+      await page.locator('#compose textarea').fill('Kenapa langit biru?');
+      await choose('narrator', /Osman.*BM/);
+      await page.getByRole('button', { name: 'Copy prompt' }).click();
+      const prompt = await page.evaluate(() => window.copiedPrompt);
+      assert.match(prompt, /Language: Malay \(Malaysia\)\nNarrator: Osman \(Oropus\)/);
+      assert.equal((await state()).settings.language, 'English');
+      await page.goto(url + '#voice');
+      await choose('browserVoice', /Yasmin.*BM/);
+      assert.match(await page.locator('#pick-voiceSource').innerText(), /Online/);
+      const link = page.getByRole('link', { name: 'Open Yasmin in Oropus' });
+      assert.equal(
+        await link.getAttribute('href'),
+        'https://www.oropus.com/?voice=ms-MY-YasminNeural#text-to-speech',
+      );
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await page.getByText('Changes saved', { exact: true }).waitFor();
+      assert.equal(cli('check').narrator.name, 'Yasmin (Oropus)');
+      assert.equal(cli('settings').voice.voice_id, 'local_test');
+      await page.goto(url + '#overview');
+      assert.match(await page.locator('#pick-narrator').innerText(), /Yasmin.*BM/);
+    });
+  }
+  await save({
+    action: 'settings',
+    revision: (await state()).revision,
+    patch: { language: 'Malay (Malaysia)', browserVoice: 'Yasmin', voiceSource: 'browser' },
+  });
+  assert.equal(cli('check').narrator.name, 'Yasmin (Oropus)');
   assert.equal(cli('settings').voice.voice_id, 'local_test');
   cli('settings', 'voice-source', 'auto');
   assert.equal((await state()).narrator.name, 'Test');

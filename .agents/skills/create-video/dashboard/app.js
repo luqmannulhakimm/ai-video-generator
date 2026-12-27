@@ -155,17 +155,23 @@ const training = createTraining({
 function narrators() {
   const voices = new Map();
   if (!data.narrator) voices.set('', 'Studio default');
-  for (const voice of [data.narrator, s.voice, ...data.onlineVoices.map((v) => v.voice)]) {
+  for (const voice of [data.narrator, s.voice]) {
     if (voice) voices.set(voice.voice_id, voice.name);
   }
   for (const { id, name } of data.voices) voices.set(id, name);
+  for (const { voice, locale } of data.onlineCatalog) {
+    voices.set(voice.voice_id, voice.name + (locale === 'ms-MY' ? ' · BM' : ' · English'));
+  }
   return voices;
 }
 function languageLabel() {
   return data.onlineVoices.some((voice) => voice.locale === 'ms-MY') ? 'Malay (Malaysia)' : s.language;
 }
 function composer() {
-  const example = 'Why does the sky change color at sunset?';
+  const example =
+    languageLabel() === 'Malay (Malaysia)'
+      ? 'Kenapa langit bertukar warna waktu senja?'
+      : 'Why does the sky change color at sunset?';
   const voices = narrators();
   const choices = (current, options) => [...new Set([current, ...options])];
   const saved = savedChoices(data);
@@ -500,7 +506,8 @@ function choose(item) {
   const field = picker.querySelector('input');
   closeChoices();
   control.focus({ preventScroll: true });
-  if (field.value === item.dataset.value) return;
+  // Re-selecting the displayed fallback can also switch from ElevenLabs to Online.
+  if (field.value === item.dataset.value && field.name !== 'browserVoice') return;
   setChoice(field, item.dataset.value);
   field.dispatchEvent(new Event('change', { bubbles: true }));
 }
@@ -675,7 +682,7 @@ function settings() {
             'Video language',
             'language',
             languageLabel(),
-            ['English', 'Malay (Malaysia)', 'Indonesian', 'Spanish'],
+            ['Malay (Malaysia)', 'English', 'Indonesian', 'Spanish'],
             { editable: true },
           ) +
             select('Platform', 'platform', s.platform, platforms, { editable: true }) +
@@ -746,21 +753,30 @@ function settings() {
     )
   );
 }
+function onlineLink(choice) {
+  if (!choice) return 'Choose a supported online voice or use your own recording.';
+  const language = choice.locale === 'ms-MY' ? 'Bahasa Melayu (Malaysia)' : choice.language;
+  return `<a href="${esc(choice.url)}" target="_blank" rel="noopener noreferrer">Open ${esc(choice.speaker)} in Oropus</a> · ${esc(language)} · ${esc(choice.locale)}`;
+}
 function voice() {
   const saved = data.voices.find((v) => v.id === s.voice?.voice_id);
-  const online = data.onlineVoices.map((v) => v.speaker).join(' or ');
+  const online = data.onlineVoices.find((v) => v.speaker === s.browserVoice);
+  const options = data.onlineCatalog.map(({ speaker, locale, gender }) => [
+    speaker,
+    [speaker, locale === 'ms-MY' ? 'BM (Malaysia)' : 'English (US)', gender].join(' · '),
+  ]);
+  if (!online) options.unshift(['', 'No online voice for ' + s.language]);
   const source = card(
     'Narration source',
     select('Use for new videos', 'voiceSource', s.voiceSource, [
-      ['auto', 'Auto · prefer ElevenLabs'],
+      ['auto', 'Auto · use saved voice if available'],
       ['browser', 'Online · Oropus in browser'],
       ['elevenlabs', 'ElevenLabs only'],
     ]) +
-      '<div class="full">' +
-      status('Browser voices for ' + languageLabel(), online || 'Choose English or Malay (Malaysia)') +
-      '<p>Online narration uses the approved script to create audio and a timed transcript. ' +
-      'Voice quality can vary. <a href="https://www.oropus.com/#text-to-speech" target="_blank" rel="noopener noreferrer">Open Oropus</a></p></div>',
-    'Auto offers a browser voice if ElevenLabs is unavailable. Your AI agent will ask before sharing the script. Your saved ElevenLabs voice stays available.',
+      select('Online voice & video language', 'browserVoice', s.browserVoice ?? '', options) +
+      '<div class="full"><p id="online-link" aria-live="polite">' + onlineLink(online) + '</p>' +
+      '<p>Your AI agent will ask before sending a script to Oropus for audio and subtitles.</p></div>',
+    'Auto uses the online voice when no ElevenLabs voice is saved. Choosing an online voice sets the video language for new projects and keeps your saved ElevenLabs voice.',
   );
   return (
     head('Voice & audio', 'Choose the narrator and sound for new videos.') +
@@ -1242,7 +1258,8 @@ async function send(form) {
       form.elements.topic.focus();
       throw Error('Enter a topic for your video.');
     }
-    const voice = narrators().get(v.narrator);
+    const online = data.onlineCatalog.find((item) => item.voice.voice_id === v.narrator);
+    const voice = online?.voice.name ?? narrators().get(v.narrator);
     return copy(
       [
         '$create-video Create a video about ' + v.topic,
@@ -1250,7 +1267,7 @@ async function send(form) {
           ? 'Use saved style [' + v.style.slice(6) + ']'
           : 'Visual style: ' + v.style,
         'Platform: ' + v.platform,
-        'Language: ' + languageLabel(),
+        'Language: ' + (online?.language ?? languageLabel()),
         v.narrator && voice ? 'Narrator: ' + voice : '',
       ]
         .filter(Boolean)
@@ -1313,6 +1330,9 @@ async function send(form) {
       if (v.subtitle === 'off') v.saveSrt = false;
     }
     if (page === 'voice') {
+      const online = data.onlineCatalog.find((item) => item.speaker === v.browserVoice);
+      if (online && online.speaker !== s.browserVoice) v.language = online.language;
+      if (!online) delete v.browserVoice;
       if (!!v.name !== !!v.voice_id) throw Error('Enter both a name and voice ID.');
       v.voice = v.name ? { name: v.name, voice_id: v.voice_id } : null;
       delete v.name;
@@ -1329,6 +1349,9 @@ async function send(form) {
         if (el.files.length) v[el.dataset.target] = await uploadFile(el);
     }
     await patch(v);
+    const changedVoice =
+      page === 'voice' && (v.voiceSource !== s.voiceSource || v.voice?.voice_id !== s.voice?.voice_id);
+    if (v.language || changedVoice) delete draft.narrator;
     if (v.gui === false)
       return showStopped(
         'Settings saved. Use $create-video for chat or $create-video dashboard to reopen the dashboard.',
@@ -1379,6 +1402,11 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (e.target.closest('.training')) return;
+  if (e.target.name === 'browserVoice') {
+    const choice = data.onlineCatalog.find((item) => item.speaker === e.target.value);
+    if (choice) setChoice(e.target.form.elements.voiceSource, 'browser');
+    $('#online-link').innerHTML = onlineLink(choice);
+  }
   if (e.target.name === 'version') {
     actor($('#actor').dataset.id, Number(e.target.value));
     $('#pick-version').focus({ preventScroll: true });

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { onlineVoices } from './online.mjs';
 import { resolveStyle, styleSchema } from './style-profile.mjs';
 import { randomUUID } from 'node:crypto';
 import { basename, extname } from 'node:path';
@@ -16,7 +17,7 @@ import {
 
 export const defaults = {
   gui: false,
-  language: 'English',
+  language: 'Malay (Malaysia)',
   platform: 'TikTok 9:16',
   duration: 'best',
   mode: 'ask',
@@ -28,6 +29,7 @@ export const defaults = {
   styleRef: null,
   renderer: 'auto',
   voiceSource: 'auto',
+  browserVoice: null,
   voice: null,
   model: null,
   tone: 'Casual',
@@ -47,7 +49,8 @@ export const defaults = {
   output: 'output',
 };
 
-export function validate(config, w, requireAssets = true) {
+export function applySettings(base, patch, w, requireAssets = true) {
+  const config = { ...base, ...patch };
   for (const key of Object.keys(config)) check(Object.hasOwn(defaults, key), 'Unknown setting: ' + key);
   // Translate only the two former built-in defaults. Leave saved project snapshots and custom styles alone.
   if (config.style === 'Animasi penerangan') config.style = defaults.style;
@@ -80,6 +83,12 @@ export function validate(config, w, requireAssets = true) {
     if (key !== 'duration' && typeof value === 'string' && (value || config[key] !== ''))
       field(config[key], key);
   }
+  // Re-select for a language change, but never substitute for an explicit speaker request.
+  const voices = onlineVoices(config.language);
+  const speaker = config.browserVoice == null ? null : field(config.browserVoice, 'browserVoice').toLowerCase();
+  const selected = voices.find((v) => v.speaker.toLowerCase() === speaker);
+  check(patch.browserVoice == null || selected, 'Select an online voice matching the video language.');
+  config.browserVoice = (selected ?? voices[0])?.speaker ?? null;
   if (config.voice !== null) config.voice = voice(config.voice);
   if (config.model !== null) field(config.model, 'model');
   if (config.character !== null) check(isSlug(config.character), 'Use a character ID.');
@@ -157,8 +166,9 @@ export async function openStore(w) {
     });
   }
   const settings = () =>
-    validate(
-      { ...defaults, ...JSON.parse(get('SELECT value FROM settings WHERE id=1')?.value ?? '{}') },
+    applySettings(
+      defaults,
+      JSON.parse(get('SELECT value FROM settings WHERE id=1')?.value ?? '{}'),
       w,
       false,
     );
@@ -198,7 +208,7 @@ export async function openStore(w) {
   }
   function configure(input) {
     const guiOnly = Object.hasOwn(input, 'gui') && Object.keys(input).length === 1;
-    const config = validate({ ...settings(), ...input }, w, !guiOnly);
+    const config = applySettings(settings(), input, w, !guiOnly);
     if (input.styleRef) resolveStyle(get, input.styleRef);
     if (!guiOnly) {
       if (config.character) character(config.character);

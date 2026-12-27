@@ -45,6 +45,8 @@ JSON inputs use UTF-8 relative to the root, slash separators and unique names su
 
 Use `studio settings voice-source` to check the preference and append `auto`, `browser` or `elevenlabs` to change it for future videos. In chat offer **Auto**, **Online in browser** and **ElevenLabs only**. A specific choice for one video belongs in its start request. `studio check` shows the default `narrator` and available `onlineVoices` separately from the saved ElevenLabs selection.
 
+**Online voice & video language** lists the options from `studio settings online-voice`. For a requested default, run `studio settings online-voice Osman` or substitute Yasmin (both BM), Aria or Ava (both US English). This sets the video language and online narrator together. Existing projects and the saved ElevenLabs voice stay intact.
+
 In Auto, when no ElevenLabs voice is available, offer the [browser workflow](online.md) before asking for account setup. For **Online in browser** skip ElevenLabs entirely. For **ElevenLabs only**, report unavailable access and offer connection help. A missing environment variable alone does not rule out MCP. Local recordings do not require an online provider.
 
 ### ElevenLabs

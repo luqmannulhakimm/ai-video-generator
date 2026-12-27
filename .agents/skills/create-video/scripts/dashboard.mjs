@@ -12,7 +12,7 @@ import { workspace, resolveRoot, source, hash, check } from './workspace.mjs';
 import { openStore } from './store.mjs';
 import { status } from './production.mjs';
 import { exportKey, saveEdits, sequence, uploadAttachment } from './edits.mjs';
-import { defaultNarrator, onlineVoices } from './online.mjs';
+import { defaultNarrator, onlineCatalog, onlineVoices } from './online.mjs';
 import { defaultPort, identityFor, runningDashboards, trackDashboard } from './gui.mjs';
 
 const { values: opts } = parseArgs({
@@ -195,6 +195,7 @@ async function state() {
       root,
       settings,
       narrator: defaultNarrator(settings),
+      onlineCatalog,
       onlineVoices: onlineVoices(settings.language),
       missing,
       projects,

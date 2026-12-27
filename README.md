@@ -3,7 +3,8 @@
 Turn a topic into a narrated MP4 with `$create-video`. Write a prompt in chat and choose whether to review the script and storyboard before production. You can manage the whole studio in Codex chat or CLI. An optional local dashboard adds visual controls and video previews.
 
 - **Chat and dashboard language** · English
-- **Default video language** · English, configurable in Settings
+- **Default video language** · Bahasa Melayu (Malaysia), configurable in Settings
+- **Default online voice** · Osman (`ms-MY`) on Oropus. Choose Yasmin for a female voice.
 - **Storage** · Local folders and SQLite, one database per studio
 
 ## 🚀 One-Prompt Setup
@@ -91,6 +92,8 @@ node install.mjs --root "../Video Studio"
 | `$create-video cli` | Use chat menus for this interaction, even if GUI startup is enabled. |
 | `$create-video settings gui on` | Enable automatic dashboard startup for this studio and open it on a desktop. |
 | `$create-video settings gui off` | Stop this studio’s dashboard and return to chat by default. |
+| `$create-video settings online-voice Osman` | Set Bahasa Melayu (Malaysia) and Osman as the online narrator for new videos. |
+| `$create-video settings online-voice Yasmin` | Switch to the female Malaysian Malay voice for future videos. |
 | `$create-video Explain rain in Malay using the online voice Osman` | Use the Malay browser voice for this video. |
 | `$create-video Explain rainbows in English with Oropus and a transcript` | Use English browser narration and export timed subtitles and text. |
 | `$create-video settings voice-source auto` | Prefer ElevenLabs and offer a browser voice when unavailable. |
@@ -127,7 +130,7 @@ For a foreground dashboard run `node dashboard.mjs --root "../Video Studio" --op
 | Memory | Manage persistent preferences and saved ideas, export JSON and reset categories |
 | Visual style | Select a preset or custom direction, brand, palette, font, watermark and closing line |
 | Visual style → My styles | Add clips, analyse their style, review suggestions and approve a reusable version |
-| Voice & audio | Search and verify a narrator, choose a model, tone, music and effects |
+| Voice & audio | Select an online voice and video language, search and verify ElevenLabs voices, or adjust tone, music and effects |
 | Settings | Change format, language, duration, workflow, spending limit, exports and studio folder. Check tools, repair missing folders and back up SQLite. |
 
 Hover over a sidebar icon or focus it with the keyboard to see its label. On smaller screens, use **More** in the bottom bar for the full menu. Use **Ctrl+K** or **⌘K** to find a project.
@@ -177,11 +180,13 @@ Before upgrading a v2 studio, the first run saves a SQLite backup in the backups
 
 ## Voice and rendering
 
-**Without ElevenLabs**, choose **Voice & audio → Narration source → Online** or request an online voice for one video in chat. [Oropus](https://www.oropus.com/#text-to-speech) offers Malay (Malaysia) voices Osman and Yasmin and US English voices Aria and Ava. This route requires internet access, works independently of localhost and preserves the saved ElevenLabs voice. Quality and availability can vary.
+New studios start in **Bahasa Melayu (Malaysia)** with [Osman](https://www.oropus.com/?voice=ms-MY-OsmanNeural#text-to-speech) (male). [Yasmin](https://www.oropus.com/?voice=ms-MY-YasminNeural#text-to-speech) (female) also speaks Malaysian Malay (`ms-MY`). Both use Oropus online and work without an ElevenLabs account. US English voices Aria and Ava are also available.
+
+**Already using an English studio?** Type `$create-video settings online-voice Osman` or open **Voice & audio**, choose **Online** under **Use for new videos**, pick a speaker under **Online voice & video language** and save. This changes the language and narrator for new videos only. To switch for a single video, choose a narrator on **Overview** or name the language and speaker in chat.
 
 With permission, Codex enters the approved narration into the browser, downloads the matching audio and SRT, and checks the transcript and timing before import. [Oropus processes scripts online](https://www.oropus.com/privacy-policy). Keep confidential scripts local. In CLI sessions without browser control, import the matching downloads using the [browser workflow](.agents/skills/create-video/references/online.md). Enable **Save subtitles** to include the timed SRT and a plain-text transcript with an online take.
 
-For a persistent setting in a studio, run `node .agents/skills/create-video/scripts/studio.mjs settings voice-source browser --root "../Video Studio"` from the clone. Use `auto` to restore the default or `elevenlabs` for ElevenLabs only.
+From the clone, run `node .agents/skills/create-video/scripts/studio.mjs settings online-voice Yasmin --root "../Video Studio"` to set a speaker and language together. Online mode preserves your saved ElevenLabs voice. Use `settings voice-source auto` to prefer that voice again or `settings voice-source elevenlabs` for ElevenLabs only.
 
 Voice search uses [ElevenLabs MCP](https://elevenlabs.io/docs/eleven-api/resources/mcp-server) through the Codex CLI with a server named `elevenlabs`. Verification checks read access. Speech generation can consume credits. An alternative for [speech with timestamps](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps) is a local `ELEVENLABS_API_KEY` environment variable. Keep keys out of chat, forms, project files and Git.
 
