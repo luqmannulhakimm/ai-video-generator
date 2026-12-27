@@ -6,7 +6,65 @@ Turn a topic into a narrated MP4 with `$create-video`. Write a prompt in chat an
 - **Default video language** · English, configurable in Settings
 - **Storage** · Local folders and SQLite, one database per studio
 
-## Quick start
+## 🚀 One-Prompt Setup
+
+New here? Let Codex handle the entire installation for you.
+
+1. Open Codex on your computer.
+2. Open an empty local folder where you want to set up your project.
+3. Copy and paste the prompt below into Codex.
+
+```text
+Set up AI Video Generator on my computer from scratch using
+https://github.com/luqmannulhakimm/ai-video-generator
+
+Please perform the entire installation automatically for me.
+
+1. Detect my operating system (Windows, macOS, or Linux).
+2. Check whether Git, Node.js 22.13+ with node:sqlite,
+   and Python 3.9+ with pip and venv are installed.
+3. Automatically install or upgrade any missing or incompatible
+   dependencies using trusted installation methods.
+4. Clone the repository into an "ai-video-generator" subfolder
+   of the current folder.
+5. Read the README and setup documentation to follow the
+   latest installation requirements.
+6. Install the create-video skill into Codex and initialize
+   a separate "Video Studio" folder alongside the repository.
+7. Install the local rendering runtime, including Pillow
+   and imageio-ffmpeg, using the project's built-in installer.
+8. Run the studio diagnostics and verify that SQLite, Python,
+   FFmpeg, and the rendering runtime are working correctly.
+9. Troubleshoot any installation errors and retry. If you're
+   blocked, tell me what remains and what you need from me.
+10. Show me a simple summary of what was installed, where
+    my Video Studio folder is located, and how to start
+    creating my first video.
+
+Assume I have no technical knowledge. Run the commands
+yourself instead of asking me to run them manually.
+
+Only ask me when administrator permissions, authentication,
+or a decision that requires my input is necessary.
+
+Preserve any existing files, projects, and settings.
+Do not require paid API keys or generate any videos during setup.
+Do not report success until all required checks have passed.
+```
+
+### You're ready!
+
+Once installation is complete, open your **Video Studio** folder in a new Codex session and type
+
+```text
+$create-video
+```
+
+That's it. Start creating your first video!
+
+> **Note** · You'll need Codex with skill support, local terminal access and an internet connection. Your computer may ask for permission to install software.
+
+## Manual Installation (Advanced)
 
 Install Codex with skill support, [Git](https://git-scm.com/downloads), [Node.js](https://nodejs.org/en/download) 22.13+ with `node:sqlite`, and [Python](https://www.python.org/downloads/) 3.9+ with pip and venv. Python powers local rendering. Use `python3` on macOS and Linux or `py -3` on Windows.
 
